@@ -125,13 +125,13 @@
 <body>
   <div class="wrap">
     <h1>Importador em Lote INMET — Memória → API</h1>
-    <p class="sub">Etapa 1: lê e valida os arquivos em memória. Etapa 2: envia os dados carregados para a API em lotes.</p>
+    <p class="sub">Etapa 1: lê e valida os arquivos em memória. Etapa 2: envia em lotes seguros para o Render e remove da fila os concluídos.</p>
 
     <section class="panel">
       <div class="grid">
         <div class="span-2">
           <label for="apiBase">Base da API</label>
-          <input id="apiBase" value="http://127.0.0.1:8000/api/v1" />
+          <input id="apiBase" value="https://estacaoka.onrender.com/api/v1" />
         </div>
         <div>
           <label for="apiKey">X-API-KEY (opcional)</label>
@@ -139,19 +139,19 @@
         </div>
         <div>
           <label for="ufFiltro">Filtro UF (vazio = todas)</label>
-          <input id="ufFiltro" placeholder="ex.: GO" maxlength="2" />
+          <input id="ufFiltro" placeholder="ex.: SC" maxlength="2" />
         </div>
         <div>
           <label for="ufFallback">Fallback UF se vazio no arq.</label>
-          <input id="ufFallback" placeholder="ex.: GO" maxlength="2" />
+          <input id="ufFallback" placeholder="ex.: SC" maxlength="2" />
         </div>
         <div>
-          <label for="tamanhoLote">Tamanho do lote</label>
-          <input id="tamanhoLote" type="number" value="1500" min="50" max="5000" />
+          <label for="tamanhoLote">Tamanho do lote (Render: 200–500)</label>
+          <input id="tamanhoLote" type="number" value="300" min="50" max="2000" />
         </div>
         <div>
-          <label for="concorrencia">Lotes em paralelo (SQLite: use 1)</label>
-          <input id="concorrencia" type="number" value="1" min="1" max="6" />
+          <label for="concorrencia">Lotes em paralelo (Render Free: 1)</label>
+          <input id="concorrencia" type="number" value="1" min="1" max="4" />
         </div>
         <div>
           <label for="loginBasic">Usuário Basic Auth (opcional)</label>
@@ -166,6 +166,7 @@
       <div class="checks">
         <label><input id="chkForcarEstacao" type="checkbox" checked /> Enviar/atualizar estações antes dos registros</label>
         <label><input id="chkLogErrosDetalhe" type="checkbox" checked /> Mostrar detalhes de erros por lote</label>
+        <label><input id="chkRemoverConcluidos" type="checkbox" checked /> Remover da fila e limpar da memória arquivos enviados sem erro</label>
       </div>
 
       <div class="row">
@@ -194,7 +195,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "importador_inmet_mem_cfg_v1";
+    const STORAGE_KEY = "importador_inmet_mem_cfg_v2";
     const CAMPOS_REGISTRO = [
       "temp_inst_c", "temp_max_c", "temp_min_c",
       "umid_inst_pct", "umid_max_pct", "umid_min_pct",
@@ -210,8 +211,12 @@
     let estadoMemoria = {
       arquivosLidos: 0,
       estacoesMap: new Map(), // codigo_wmo -> payload estacao
-      registros: []
+      registros: [] // cada item: { _arquivoKey, _arquivoNome, ...payload }
     };
+
+    function chaveArquivo(f) {
+      return `${f.name}:${f.size}:${f.lastModified}`;
+    }
 
     function salvarCfg() {
       try {
@@ -219,11 +224,12 @@
           apiBase: document.getElementById("apiBase").value.trim(),
           ufFiltro: document.getElementById("ufFiltro").value.trim().toUpperCase(),
           ufFallback: document.getElementById("ufFallback").value.trim().toUpperCase(),
-          tamanhoLote: Number(document.getElementById("tamanhoLote").value) || 1500,
+          tamanhoLote: Number(document.getElementById("tamanhoLote").value) || 300,
           concorrencia: Number(document.getElementById("concorrencia").value) || 1,
           loginBasic: document.getElementById("loginBasic").value.trim(),
           enviarEstacoes: document.getElementById("chkForcarEstacao").checked,
-          logErrosDetalhe: document.getElementById("chkLogErrosDetalhe").checked
+          logErrosDetalhe: document.getElementById("chkLogErrosDetalhe").checked,
+          removerConcluidos: document.getElementById("chkRemoverConcluidos").checked
         }));
       } catch (_) {}
     }
@@ -241,6 +247,7 @@
         if (cfg.loginBasic !== undefined) document.getElementById("loginBasic").value = cfg.loginBasic;
         if (cfg.enviarEstacoes !== undefined) document.getElementById("chkForcarEstacao").checked = cfg.enviarEstacoes;
         if (cfg.logErrosDetalhe !== undefined) document.getElementById("chkLogErrosDetalhe").checked = cfg.logErrosDetalhe;
+        if (cfg.removerConcluidos !== undefined) document.getElementById("chkRemoverConcluidos").checked = cfg.removerConcluidos;
       } catch (_) {}
     }
 
@@ -259,8 +266,8 @@
 
     function adicionarArquivos(lista) {
       const filtrados = Array.from(lista || []).filter(f => /\.(csv|txt)$/i.test(f.name));
-      const mapa = new Map(arquivosSelecionados.map(f => [f.name + ":" + f.size + ":" + f.lastModified, f]));
-      for (const f of filtrados) mapa.set(f.name + ":" + f.size + ":" + f.lastModified, f);
+      const mapa = new Map(arquivosSelecionados.map(f => [chaveArquivo(f), f]));
+      for (const f of filtrados) mapa.set(chaveArquivo(f), f);
       arquivosSelecionados = Array.from(mapa.values());
       renderListaArquivos();
     }
@@ -309,6 +316,10 @@
       span.textContent = `[${stamp}] ${msg}`;
       log.appendChild(span);
       log.scrollTop = log.scrollHeight;
+    }
+
+    function sleep(ms) {
+      return new Promise(r => setTimeout(r, ms));
     }
 
     function norm(texto) {
@@ -569,16 +580,30 @@
       return h;
     }
 
-    async function postJsonSeguro(url, headers, bodyObj) {
-      const resp = await fetch(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(bodyObj)
-      });
-      const rawText = await resp.text();
-      let json = null;
-      try { json = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
-      return { ok: resp.ok, status: resp.status, json, rawText };
+    async function postJsonSeguro(url, headers, bodyObj, tentativas = 3) {
+      for (let t = 1; t <= tentativas; t++) {
+        try {
+          const resp = await fetch(url, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(bodyObj)
+          });
+          const rawText = await resp.text();
+          let json = null;
+          try { json = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
+
+          const retryable = [429, 500, 502, 503, 504].includes(resp.status);
+          if (!retryable || t === tentativas) {
+            return { ok: resp.ok, status: resp.status, json, rawText };
+          }
+          await sleep(t * 2500);
+        } catch (err) {
+          if (t === tentativas) {
+            return { ok: false, status: 0, json: null, rawText: err.message || "Falha de rede" };
+          }
+          await sleep(t * 2500);
+        }
+      }
     }
 
     function cancelarOperacao() {
@@ -611,6 +636,7 @@
       for (let i = 0; i < arquivosSelecionados.length; i++) {
         if (cancelarFlag) break;
         const file = arquivosSelecionados[i];
+        const key = chaveArquivo(file);
         try {
           const texto = await lerTextoArquivo(file);
           const { estacao, registros } = parsearInmet(texto, file.name, ufFallback);
@@ -622,7 +648,11 @@
           }
 
           estadoMemoria.estacoesMap.set(estacao.codigo_wmo, estacao);
-          estadoMemoria.registros.push(...registros);
+          for (const r of registros) {
+            r._arquivoKey = key;
+            r._arquivoNome = file.name;
+            estadoMemoria.registros.push(r);
+          }
           estadoMemoria.arquivosLidos++;
           logMsg(`[${i + 1}/${arquivosSelecionados.length}] ${file.name} -> ${estacao.codigo_wmo}: ${registros.length} registros em memória.`, "ok");
         } catch (err) {
@@ -642,6 +672,11 @@
       document.getElementById("btnParar").disabled = true;
     }
 
+    function limparPayloadRegistro(item) {
+      const { _arquivoKey, _arquivoNome, ...payload } = item;
+      return payload;
+    }
+
     async function enviarMemoriaParaApi() {
       if (!estadoMemoria.registros.length) {
         logMsg("Nenhum registro em memória. Clique em '1. Ler Arquivos na Memória' primeiro.", "warn");
@@ -651,14 +686,20 @@
       cancelarFlag = false;
 
       const baseApi = resolverBaseApi(document.getElementById("apiBase").value);
-      const loteTam = Math.max(50, Number(document.getElementById("tamanhoLote").value) || 1500);
-      const concorrencia = Math.max(1, Math.min(6, Number(document.getElementById("concorrencia").value) || 1));
+      const loteTam = Math.max(50, Number(document.getElementById("tamanhoLote").value) || 300);
+      const concorrencia = Math.max(1, Math.min(4, Number(document.getElementById("concorrencia").value) || 1));
       const enviarEstacoes = document.getElementById("chkForcarEstacao").checked;
       const logErrosDetalhe = document.getElementById("chkLogErrosDetalhe").checked;
+      const removerConcluidos = document.getElementById("chkRemoverConcluidos").checked;
       const headers = montarHeaders();
 
       const estacoes = Array.from(estadoMemoria.estacoesMap.values());
       const registros = estadoMemoria.registros;
+
+      // Rastreia quais arquivos tiveram falhas em algum lote
+      const arquivosComErro = new Set();
+      const arquivosTotais = new Set(registros.map(r => r._arquivoKey));
+
       const fatias = [];
       for (let j = 0; j < registros.length; j += loteTam) {
         fatias.push({ num: Math.floor(j / loteTam) + 1, itens: registros.slice(j, j + loteTam) });
@@ -695,9 +736,12 @@
           const atual = cursor++;
           if (atual >= fatias.length) break;
           const fatia = fatias[atual];
-          const rReg = await postJsonSeguro(`${baseApi}/meteo/go/salvar/`, headers, { registros: fatia.itens });
+          const payload = fatia.itens.map(limparPayloadRegistro);
+          const rReg = await postJsonSeguro(`${baseApi}/meteo/go/salvar/`, headers, { registros: payload });
+
           if (!rReg.ok) {
             erros++;
+            fatia.itens.forEach(r => arquivosComErro.add(r._arquivoKey));
             logMsg(`Lote ${fatia.num}/${fatias.length}: HTTP ${rReg.status} -> ${rReg.rawText.slice(0, 220)}`, "err");
           } else {
             const dados = rReg.json || {};
@@ -706,6 +750,7 @@
             const errsLote = Array.isArray(dados.erros) ? dados.erros : [];
             if (errsLote.length) {
               erros += errsLote.length;
+              fatia.itens.forEach(r => arquivosComErro.add(r._arquivoKey));
               if (logErrosDetalhe) {
                 logMsg(`Lote ${fatia.num}/${fatias.length}: ${salvosLote} OK, ${errsLote.length} erro(s) -> ${JSON.stringify(errsLote[0]).slice(0, 180)}`, "warn");
               }
@@ -715,10 +760,23 @@
           }
           concluidoFatias++;
           barra.value = concluidoFatias;
+          await sleep(120);
         }
       }
 
       await Promise.all(Array.from({ length: Math.min(concorrencia, fatias.length || 1) }, workerLote));
+
+      if (removerConcluidos && !cancelarFlag) {
+        const keysSucesso = new Set(Array.from(arquivosTotais).filter(k => !arquivosComErro.has(k)));
+        if (keysSucesso.size) {
+          arquivosSelecionados = arquivosSelecionados.filter(f => !keysSucesso.has(chaveArquivo(f)));
+          estadoMemoria.registros = estadoMemoria.registros.filter(r => !keysSucesso.has(r._arquivoKey));
+          estadoMemoria.arquivosLidos = Math.max(0, estadoMemoria.arquivosLidos - keysSucesso.size);
+          renderListaArquivos();
+          atualizarResumoMemoria();
+          logMsg(`Removidos da fila/memória ${keysSucesso.size} arquivo(s) enviados sem erro. (Nota: navegadores não apagam arquivos do disco local.)`, "ok");
+        }
+      }
 
       logMsg(
         `Envio concluído. Estações OK: ${estOk}/${estacoes.length} | Registros salvos: ${regOk}/${registros.length} | Erros: ${erros}`,
