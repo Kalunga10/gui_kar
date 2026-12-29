@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Importador em Lote INMET — Memória → API</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --ok: #86efac;
+      --warn: #fde68a;
+      --err: #fca5a5;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .wrap { max-width: 1060px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .sub { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+    }
+    .span-2 { grid-column: span 2; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .checks {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+    .checks label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      cursor: pointer;
+    }
+    .checks input[type="checkbox"] { width: auto; margin: 0; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    button {
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      background: #fff;
+      color: var(--text);
+    }
+    .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .primary:hover { background: var(--accent-hover); }
+    .success { background: #15803d; border-color: #15803d; color: #fff; }
+    .success:hover { background: #166534; }
+    .danger { border-color: #fecaca; color: #b91c1c; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .mem-bar {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .dropzone {
+      margin-top: 12px;
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      background: #f8fafc;
+      padding: 10px 12px;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: #e0f2fe; }
+    .file-list { max-height: 165px; overflow-y: auto; font-size: 13px; }
+    .file-list div { padding: 4px 0; border-bottom: 1px dashed #e2e8f0; }
+    .file-list div:last-child { border-bottom: 0; }
+    progress { width: 100%; height: 18px; margin-top: 12px; }
+    .log {
+      margin-top: 12px;
+      height: 320px;
+      overflow-y: auto;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 12px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+    .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
+    .err { color: var(--err); }
+    @media (max-width: 700px) { .span-2 { grid-column: span 1; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Importador em Lote INMET — Memória → API</h1>
+    <p class="sub">Etapa 1: lê e valida os arquivos em memória. Etapa 2: envia os dados carregados para a API em lotes.</p>
+
+    <section class="panel">
+      <div class="grid">
+        <div class="span-2">
+          <label for="apiBase">Base da API</label>
+          <input id="apiBase" value="http://127.0.0.1:8000/api/v1" />
+        </div>
+        <div>
+          <label for="apiKey">X-API-KEY (opcional)</label>
+          <input id="apiKey" type="password" placeholder="chave da API" />
+        </div>
+        <div>
+          <label for="ufFiltro">Filtro UF (vazio = todas)</label>
+          <input id="ufFiltro" placeholder="ex.: GO" maxlength="2" />
+        </div>
+        <div>
+          <label for="ufFallback">Fallback UF se vazio no arq.</label>
+          <input id="ufFallback" placeholder="ex.: GO" maxlength="2" />
+        </div>
+        <div>
+          <label for="tamanhoLote">Tamanho do lote</label>
+          <input id="tamanhoLote" type="number" value="1500" min="50" max="5000" />
+        </div>
+        <div>
+          <label for="concorrencia">Lotes em paralelo (SQLite: use 1)</label>
+          <input id="concorrencia" type="number" value="1" min="1" max="6" />
+        </div>
+        <div>
+          <label for="loginBasic">Usuário Basic Auth (opcional)</label>
+          <input id="loginBasic" placeholder="guilherme" />
+        </div>
+        <div>
+          <label for="senhaBasic">Senha Basic Auth (opcional)</label>
+          <input id="senhaBasic" type="password" />
+        </div>
+      </div>
+
+      <div class="checks">
+        <label><input id="chkForcarEstacao" type="checkbox" checked /> Enviar/atualizar estações antes dos registros</label>
+        <label><input id="chkLogErrosDetalhe" type="checkbox" checked /> Mostrar detalhes de erros por lote</label>
+      </div>
+
+      <div class="row">
+        <input id="inputArquivos" type="file" accept=".csv,.txt" multiple style="display:none" />
+        <button type="button" onclick="document.getElementById('inputArquivos').click()">Selecionar Arquivos</button>
+        <button type="button" onclick="limparArquivos()">Limpar Lista</button>
+        <button id="btnLer" class="primary" type="button" onclick="lerArquivosParaMemoria()">1. Ler Arquivos na Memória</button>
+        <button id="btnEnviar" class="success" type="button" onclick="enviarMemoriaParaApi()" disabled>2. Enviar Memória para API</button>
+        <button id="btnParar" class="danger" type="button" onclick="cancelarOperacao()" disabled>Parar</button>
+        <button type="button" onclick="limparMemoria()">Limpar Memória</button>
+        <button type="button" onclick="document.getElementById('log').innerHTML = ''">Limpar Log</button>
+      </div>
+
+      <div class="mem-bar">
+        <span><strong>Memória:</strong> <span id="memArquivos">0</span> arquivo(s)</span>
+        <span><strong>Estações:</strong> <span id="memEstacoes">0</span></span>
+        <span><strong>Registros:</strong> <span id="memRegistros">0</span></span>
+      </div>
+
+      <div id="dropzone" class="dropzone">
+        <div id="listaArquivos" class="file-list">Nenhum arquivo selecionado. Arraste arquivos CSV/TXT aqui.</div>
+      </div>
+      <progress id="barra" value="0" max="1"></progress>
+      <div id="log" class="log"></div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "importador_inmet_mem_cfg_v1";
+    const CAMPOS_REGISTRO = [
+      "temp_inst_c", "temp_max_c", "temp_min_c",
+      "umid_inst_pct", "umid_max_pct", "umid_min_pct",
+      "pto_orvalho_inst_c", "pto_orvalho_max_c", "pto_orvalho_min_c",
+      "pressao_inst_hpa", "pressao_max_hpa", "pressao_min_hpa",
+      "vento_vel_ms", "vento_dir_graus", "vento_raj_ms",
+      "radiacao_kj_m2", "chuva_mm"
+    ];
+
+    let arquivosSelecionados = [];
+    let cancelarFlag = false;
+
+    let estadoMemoria = {
+      arquivosLidos: 0,
+      estacoesMap: new Map(), // codigo_wmo -> payload estacao
+      registros: []
+    };
+
+    function salvarCfg() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          apiBase: document.getElementById("apiBase").value.trim(),
+          ufFiltro: document.getElementById("ufFiltro").value.trim().toUpperCase(),
+          ufFallback: document.getElementById("ufFallback").value.trim().toUpperCase(),
+          tamanhoLote: Number(document.getElementById("tamanhoLote").value) || 1500,
+          concorrencia: Number(document.getElementById("concorrencia").value) || 1,
+          loginBasic: document.getElementById("loginBasic").value.trim(),
+          enviarEstacoes: document.getElementById("chkForcarEstacao").checked,
+          logErrosDetalhe: document.getElementById("chkLogErrosDetalhe").checked
+        }));
+      } catch (_) {}
+    }
+
+    function carregarCfg() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const cfg = JSON.parse(raw);
+        if (cfg.apiBase) document.getElementById("apiBase").value = cfg.apiBase;
+        if (cfg.ufFiltro !== undefined) document.getElementById("ufFiltro").value = cfg.ufFiltro;
+        if (cfg.ufFallback !== undefined) document.getElementById("ufFallback").value = cfg.ufFallback;
+        if (cfg.tamanhoLote) document.getElementById("tamanhoLote").value = cfg.tamanhoLote;
+        if (cfg.concorrencia) document.getElementById("concorrencia").value = cfg.concorrencia;
+        if (cfg.loginBasic !== undefined) document.getElementById("loginBasic").value = cfg.loginBasic;
+        if (cfg.enviarEstacoes !== undefined) document.getElementById("chkForcarEstacao").checked = cfg.enviarEstacoes;
+        if (cfg.logErrosDetalhe !== undefined) document.getElementById("chkLogErrosDetalhe").checked = cfg.logErrosDetalhe;
+      } catch (_) {}
+    }
+
+    function atualizarResumoMemoria() {
+      document.getElementById("memArquivos").textContent = estadoMemoria.arquivosLidos;
+      document.getElementById("memEstacoes").textContent = estadoMemoria.estacoesMap.size;
+      document.getElementById("memRegistros").textContent = estadoMemoria.registros.length;
+      document.getElementById("btnEnviar").disabled = estadoMemoria.registros.length === 0;
+    }
+
+    function limparMemoria() {
+      estadoMemoria = { arquivosLidos: 0, estacoesMap: new Map(), registros: [] };
+      atualizarResumoMemoria();
+      logMsg("Memória limpa.");
+    }
+
+    function adicionarArquivos(lista) {
+      const filtrados = Array.from(lista || []).filter(f => /\.(csv|txt)$/i.test(f.name));
+      const mapa = new Map(arquivosSelecionados.map(f => [f.name + ":" + f.size + ":" + f.lastModified, f]));
+      for (const f of filtrados) mapa.set(f.name + ":" + f.size + ":" + f.lastModified, f);
+      arquivosSelecionados = Array.from(mapa.values());
+      renderListaArquivos();
+    }
+
+    document.getElementById("inputArquivos").addEventListener("change", (e) => {
+      adicionarArquivos(e.target.files);
+      e.target.value = "";
+    });
+
+    const dropzone = document.getElementById("dropzone");
+    ["dragenter", "dragover"].forEach(ev => {
+      dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    });
+    ["dragleave", "drop"].forEach(ev => {
+      dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); });
+    });
+    dropzone.addEventListener("drop", (e) => {
+      if (e.dataTransfer && e.dataTransfer.files) adicionarArquivos(e.dataTransfer.files);
+    });
+
+    function limparArquivos() {
+      arquivosSelecionados = [];
+      renderListaArquivos();
+    }
+
+    function renderListaArquivos() {
+      const el = document.getElementById("listaArquivos");
+      if (!arquivosSelecionados.length) {
+        el.textContent = "Nenhum arquivo selecionado. Arraste arquivos CSV/TXT aqui.";
+        return;
+      }
+      el.innerHTML = arquivosSelecionados
+        .map((f, i) => `<div>${i + 1}. ${escapeHtml(f.name)} (${(f.size / 1024).toFixed(1)} KB)</div>`)
+        .join("");
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function logMsg(msg, cls = "") {
+      const log = document.getElementById("log");
+      const stamp = new Date().toTimeString().slice(0, 8);
+      const span = document.createElement("div");
+      if (cls) span.className = cls;
+      span.textContent = `[${stamp}] ${msg}`;
+      log.appendChild(span);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function norm(texto) {
+      return String(texto || "")
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    }
+
+    function limparNum(valor) {
+      if (valor === null || valor === undefined) return "";
+      let s = String(valor).trim();
+      if (!s || ["nan", "none", "null", "-"].includes(s.toLowerCase())) return "";
+      s = s.replace(/\u00a0/g, "").replace(/\s+/g, "");
+      if (s.includes(",") && s.includes(".")) {
+        s = s.replace(/\./g, "").replace(",", ".");
+      } else if (s.includes(",")) {
+        s = s.replace(",", ".");
+      }
+      if (s.startsWith(".")) s = "0" + s;
+      else if (s.startsWith("-.")) s = "-0." + s.slice(2);
+      const n = Number(s);
+      return Number.isFinite(n) ? s : "";
+    }
+
+    function normalizarDataBr(valor) {
+      const s = String(valor || "").trim();
+      if (!s) return "";
+      let m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (m) return `${m[1]}/${m[2]}/${m[3]}`;
+      m = s.match(/^(\d{4})[\/-](\d{2})[\/-](\d{2})$/);
+      if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+      m = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+      if (m) return `${m[1]}/${m[2]}/${m[3]}`;
+      return s;
+    }
+
+    function normalizarDataFundacao(valor) {
+      const s = String(valor || "").trim();
+      if (!s || ["-", "nan", "none", "null"].includes(s.toLowerCase())) return null;
+      let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+      m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+      m = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+      if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+      m = s.match(/^(\d{2})\/(\d{2})\/(\d{2})$/);
+      if (m) {
+        const ano = Number(m[3]) >= 70 ? `19${m[3]}` : `20${m[3]}`;
+        return `${ano}-${m[2]}-${m[1]}`;
+      }
+      return s;
+    }
+
+    function normalizarHoraUtc(valor) {
+      const s = String(valor || "").trim().toUpperCase().replace(/UTC/g, "").replace(/:/g, "").trim();
+      if (/^\d{1,4}$/.test(s)) {
+        const pad = s.padStart(4, "0");
+        const h = Number(pad.slice(0, 2));
+        const min = Number(pad.slice(2, 4));
+        if (h >= 0 && h <= 23 && min >= 0 && min <= 59) {
+          return { compacta: pad, h, min };
+        }
+      }
+      return null;
+    }
+
+    function parseCsvLinha(linha, sep) {
+      const out = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < linha.length; i++) {
+        const ch = linha[i];
+        if (ch === '"') {
+          if (inQuotes && linha[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === sep && !inQuotes) {
+          out.push(cur);
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    async function lerTextoArquivo(file) {
+      const buf = await file.arrayBuffer();
+      try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+      } catch (_) {}
+      try {
+        return new TextDecoder("windows-1252").decode(buf);
+      } catch (_) {
+        return new TextDecoder("latin-1").decode(buf);
+      }
+    }
+
+    function mapearColunas(headers) {
+      const norms = headers.map(norm);
+      const hasClassicoInmet =
+        norms.some(h => h.includes("bulbo seco")) &&
+        norms.some(h => h.includes("ponto de orvalho")) &&
+        norms.some(h => h.includes("umidade rel."));
+
+      if (hasClassicoInmet && headers.length >= 19) {
+        return {
+          data: 0, hora: 1, chuva_mm: 2,
+          pressao_inst_hpa: 3, pressao_max_hpa: 4, pressao_min_hpa: 5,
+          radiacao_kj_m2: 6,
+          temp_inst_c: 7, pto_orvalho_inst_c: 8, temp_max_c: 9, temp_min_c: 10,
+          pto_orvalho_max_c: 11, pto_orvalho_min_c: 12,
+          umid_max_pct: 13, umid_min_pct: 14, umid_inst_pct: 15,
+          vento_dir_graus: 16, vento_raj_ms: 17, vento_vel_ms: 18
+        };
+      }
+
+      const mapa = {};
+      const press = [], temp = [], orvalho = [], umid = [];
+      headers.forEach((h, i) => {
+        const n = norm(h);
+        if (n === "data" || n.startsWith("data ")) mapa.data = i;
+        else if (n.includes("hora")) mapa.hora = i;
+        else if (n.includes("precipitacao") || n.includes("chuva")) mapa.chuva_mm ??= i;
+        else if (n.includes("radiacao")) mapa.radiacao_kj_m2 ??= i;
+        else if (n.includes("pressao")) press.push(i);
+        else if (n.includes("orvalho")) orvalho.push(i);
+        else if (n.includes("temperatura")) temp.push(i);
+        else if (n.includes("umidade")) umid.push(i);
+        else if (n.includes("velocidade")) mapa.vento_vel_ms ??= i;
+        else if (n.includes("direcao")) mapa.vento_dir_graus ??= i;
+        else if (n.includes("rajada")) mapa.vento_raj_ms ??= i;
+      });
+      if (press[0] !== undefined) mapa.pressao_inst_hpa = press[0];
+      if (press[1] !== undefined) mapa.pressao_max_hpa = press[1];
+      if (press[2] !== undefined) mapa.pressao_min_hpa = press[2];
+      if (temp[0] !== undefined) mapa.temp_inst_c = temp[0];
+      if (temp[1] !== undefined) mapa.temp_max_c = temp[1];
+      if (temp[2] !== undefined) mapa.temp_min_c = temp[2];
+      if (orvalho[0] !== undefined) mapa.pto_orvalho_inst_c = orvalho[0];
+      if (orvalho[1] !== undefined) mapa.pto_orvalho_max_c = orvalho[1];
+      if (orvalho[2] !== undefined) mapa.pto_orvalho_min_c = orvalho[2];
+      if (umid[0] !== undefined) mapa.umid_inst_pct = umid[0];
+      if (umid[1] !== undefined) mapa.umid_max_pct = umid[1];
+      if (umid[2] !== undefined) mapa.umid_min_pct = umid[2];
+      return mapa;
+    }
+
+    function parsearInmet(texto, nomeArquivo, ufFallback) {
+      const linhas = texto.replace(/^\uFEFF/, "").split(/\r?\n/);
+      const meta = {};
+      let idxCab = -1;
+
+      for (let i = 0; i < Math.min(25, linhas.length); i++) {
+        const ln = linhas[i];
+        if (!ln.trim()) continue;
+        const sepMeta = ln.includes(";") ? ";" : ",";
+        const cols = parseCsvLinha(ln, sepMeta);
+        const k = norm(cols[0] || "").replace(/[:\s]+$/g, "");
+        const v = String(cols[1] || "").trim();
+        if (k && v) meta[k] = v;
+
+        const cNorm = cols.map(norm);
+        if (cNorm.some(x => x.startsWith("data")) && cNorm.some(x => x.includes("hora"))) {
+          idxCab = i;
+          break;
+        }
+      }
+      if (idxCab === -1) throw new Error(`Cabeçalho não encontrado em ${nomeArquivo}`);
+
+      const sepDados = linhas[idxCab].includes(";") ? ";" : ",";
+      const headers = parseCsvLinha(linhas[idxCab], sepDados);
+      const mapa = mapearColunas(headers);
+
+      let codigoWmo = String(meta["codigo (wmo)"] || meta["codigo wmo"] || meta["codigo"] || "").trim().toUpperCase();
+      if (!codigoWmo) {
+        const m = nomeArquivo.toUpperCase().match(/_(A\d{3}|[A-Z0-9]{4})_/);
+        if (m) codigoWmo = m[1];
+      }
+      if (!codigoWmo) throw new Error(`Código WMO não identificado em ${nomeArquivo}`);
+
+      const estacaoNome = String(meta["estacao"] || codigoWmo).trim();
+      const uf = String(meta["uf"] || ufFallback || "").trim().toUpperCase().slice(0, 2);
+      const regiao = String(meta["regiao"] || "").trim().slice(0, 16);
+      const fundRaw = meta["data de fundacao"] || meta["data fundacao"] || meta["data_fundacao"] || "";
+
+      const estacao = {
+        regiao,
+        uf,
+        estacao: estacaoNome,
+        codigo_wmo: codigoWmo,
+        latitude: limparNum(meta["latitude"]) || null,
+        longitude: limparNum(meta["longitude"]) || null,
+        altitude: limparNum(meta["altitude"]) || null,
+        data_fundacao: normalizarDataFundacao(fundRaw),
+        ativa: true
+      };
+
+      const registros = [];
+      for (let i = idxCab + 1; i < linhas.length; i++) {
+        const ln = linhas[i];
+        if (!ln || !ln.trim()) continue;
+        const cols = parseCsvLinha(ln, sepDados);
+
+        const dataBr = normalizarDataBr(cols[mapa.data] ?? "");
+        const horaObj = normalizarHoraUtc(cols[mapa.hora] ?? "");
+        if (!dataBr || !horaObj) continue;
+
+        const [dd, mm, yyyy] = dataBr.split("/");
+        if (!dd || !mm || !yyyy) continue;
+
+        const utcMs = Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), horaObj.h, horaObj.min);
+        const brtDate = new Date(utcMs - 3 * 3600 * 1000);
+        const pad2 = n => String(n).padStart(2, "0");
+        const dataBrt = `${pad2(brtDate.getUTCDate())}/${pad2(brtDate.getUTCMonth() + 1)}/${brtDate.getUTCFullYear()}`;
+        const horaBrt = `${pad2(brtDate.getUTCHours())}:${pad2(brtDate.getUTCMinutes())}`;
+        const dataHoraBrt = `${brtDate.getUTCFullYear()}-${pad2(brtDate.getUTCMonth() + 1)}-${pad2(brtDate.getUTCDate())}T${horaBrt}:00-03:00`;
+
+        const item = {
+          codigo: codigoWmo,
+          estacao: estacaoNome,
+          data_hora_brt: dataHoraBrt,
+          data_brt: dataBrt,
+          hora_brt: horaBrt,
+          data_utc: dataBr,
+          hora_utc: `${pad2(horaObj.h)}:${pad2(horaObj.min)}`
+        };
+
+        for (const campo of CAMPOS_REGISTRO) {
+          const idx = mapa[campo];
+          const val = idx !== undefined ? limparNum(cols[idx]) : "";
+          item[campo] = val !== "" ? val : null;
+        }
+        registros.push(item);
+      }
+      return { estacao, registros };
+    }
+
+    function resolverBaseApi(raw) {
+      let base = String(raw || "").trim().replace(/\/+$/, "");
+      for (const suf of ["/meteo/go/salvar", "/meteo/go/estacoes/salvar", "/meteo/go/estacoes", "/meteo/go"]) {
+        if (base.endsWith(suf)) { base = base.slice(0, -suf.length); break; }
+      }
+      if (!base.endsWith("/api/v1")) base += "/api/v1";
+      return base;
+    }
+
+    function montarHeaders() {
+      const h = { "Content-Type": "application/json" };
+      const apiKey = document.getElementById("apiKey").value.trim();
+      const login = document.getElementById("loginBasic").value.trim();
+      const senha = document.getElementById("senhaBasic").value;
+      if (apiKey) h["X-API-KEY"] = apiKey;
+      if (login && senha) h["Authorization"] = "Basic " + btoa(`${login}:${senha}`);
+      return h;
+    }
+
+    async function postJsonSeguro(url, headers, bodyObj) {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(bodyObj)
+      });
+      const rawText = await resp.text();
+      let json = null;
+      try { json = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
+      return { ok: resp.ok, status: resp.status, json, rawText };
+    }
+
+    function cancelarOperacao() {
+      cancelarFlag = true;
+      logMsg("Cancelamento solicitado...", "warn");
+    }
+
+    async function lerArquivosParaMemoria() {
+      if (!arquivosSelecionados.length) {
+        logMsg("Selecione pelo menos um arquivo CSV/TXT.", "warn");
+        return;
+      }
+      salvarCfg();
+      cancelarFlag = false;
+
+      const ufFiltro = document.getElementById("ufFiltro").value.trim().toUpperCase();
+      const ufFallback = document.getElementById("ufFallback").value.trim().toUpperCase();
+
+      const barra = document.getElementById("barra");
+      barra.max = arquivosSelecionados.length;
+      barra.value = 0;
+
+      document.getElementById("btnLer").disabled = true;
+      document.getElementById("btnEnviar").disabled = true;
+      document.getElementById("btnParar").disabled = false;
+
+      estadoMemoria = { arquivosLidos: 0, estacoesMap: new Map(), registros: [] };
+      let erros = 0;
+
+      for (let i = 0; i < arquivosSelecionados.length; i++) {
+        if (cancelarFlag) break;
+        const file = arquivosSelecionados[i];
+        try {
+          const texto = await lerTextoArquivo(file);
+          const { estacao, registros } = parsearInmet(texto, file.name, ufFallback);
+
+          if (ufFiltro && estacao.uf !== ufFiltro) {
+            logMsg(`[${i + 1}/${arquivosSelecionados.length}] ${file.name}: ignorado (UF=${estacao.uf || "-"})`, "warn");
+            barra.value = i + 1;
+            continue;
+          }
+
+          estadoMemoria.estacoesMap.set(estacao.codigo_wmo, estacao);
+          estadoMemoria.registros.push(...registros);
+          estadoMemoria.arquivosLidos++;
+          logMsg(`[${i + 1}/${arquivosSelecionados.length}] ${file.name} -> ${estacao.codigo_wmo}: ${registros.length} registros em memória.`, "ok");
+        } catch (err) {
+          erros++;
+          logMsg(`[${i + 1}/${arquivosSelecionados.length}] ${file.name}: ERRO leitura -> ${err.message}`, "err");
+        }
+        barra.value = i + 1;
+      }
+
+      atualizarResumoMemoria();
+      logMsg(
+        `Leitura concluída: ${estadoMemoria.arquivosLidos} arquivo(s), ${estadoMemoria.estacoesMap.size} estação(ões), ${estadoMemoria.registros.length} registro(s) em memória. Erros: ${erros}`,
+        erros ? "warn" : "ok"
+      );
+
+      document.getElementById("btnLer").disabled = false;
+      document.getElementById("btnParar").disabled = true;
+    }
+
+    async function enviarMemoriaParaApi() {
+      if (!estadoMemoria.registros.length) {
+        logMsg("Nenhum registro em memória. Clique em '1. Ler Arquivos na Memória' primeiro.", "warn");
+        return;
+      }
+      salvarCfg();
+      cancelarFlag = false;
+
+      const baseApi = resolverBaseApi(document.getElementById("apiBase").value);
+      const loteTam = Math.max(50, Number(document.getElementById("tamanhoLote").value) || 1500);
+      const concorrencia = Math.max(1, Math.min(6, Number(document.getElementById("concorrencia").value) || 1));
+      const enviarEstacoes = document.getElementById("chkForcarEstacao").checked;
+      const logErrosDetalhe = document.getElementById("chkLogErrosDetalhe").checked;
+      const headers = montarHeaders();
+
+      const estacoes = Array.from(estadoMemoria.estacoesMap.values());
+      const registros = estadoMemoria.registros;
+      const fatias = [];
+      for (let j = 0; j < registros.length; j += loteTam) {
+        fatias.push({ num: Math.floor(j / loteTam) + 1, itens: registros.slice(j, j + loteTam) });
+      }
+
+      const barra = document.getElementById("barra");
+      barra.max = fatias.length || 1;
+      barra.value = 0;
+
+      document.getElementById("btnLer").disabled = true;
+      document.getElementById("btnEnviar").disabled = true;
+      document.getElementById("btnParar").disabled = false;
+
+      let estOk = 0, regOk = 0, erros = 0, concluidoFatias = 0;
+
+      if (enviarEstacoes && estacoes.length) {
+        for (const est of estacoes) {
+          if (cancelarFlag) break;
+          const rEst = await postJsonSeguro(`${baseApi}/meteo/go/estacoes/salvar/`, headers, est);
+          const errsEst = rEst.json && Array.isArray(rEst.json.erros) ? rEst.json.erros : [];
+          if (!rEst.ok || errsEst.length) {
+            erros += Math.max(1, errsEst.length);
+            logMsg(`Estação ${est.codigo_wmo}: ERRO HTTP ${rEst.status} -> ${rEst.rawText.slice(0, 220)}`, "err");
+          } else {
+            estOk++;
+            logMsg(`Estação ${est.codigo_wmo} (${est.estacao}) salva/atualizada.`, "ok");
+          }
+        }
+      }
+
+      let cursor = 0;
+      async function workerLote() {
+        while (!cancelarFlag) {
+          const atual = cursor++;
+          if (atual >= fatias.length) break;
+          const fatia = fatias[atual];
+          const rReg = await postJsonSeguro(`${baseApi}/meteo/go/salvar/`, headers, { registros: fatia.itens });
+          if (!rReg.ok) {
+            erros++;
+            logMsg(`Lote ${fatia.num}/${fatias.length}: HTTP ${rReg.status} -> ${rReg.rawText.slice(0, 220)}`, "err");
+          } else {
+            const dados = rReg.json || {};
+            const salvosLote = Number(dados.salvos ?? fatia.itens.length);
+            regOk += salvosLote;
+            const errsLote = Array.isArray(dados.erros) ? dados.erros : [];
+            if (errsLote.length) {
+              erros += errsLote.length;
+              if (logErrosDetalhe) {
+                logMsg(`Lote ${fatia.num}/${fatias.length}: ${salvosLote} OK, ${errsLote.length} erro(s) -> ${JSON.stringify(errsLote[0]).slice(0, 180)}`, "warn");
+              }
+            } else {
+              logMsg(`Lote ${fatia.num}/${fatias.length}: ${salvosLote} registro(s) salvos.`, "ok");
+            }
+          }
+          concluidoFatias++;
+          barra.value = concluidoFatias;
+        }
+      }
+
+      await Promise.all(Array.from({ length: Math.min(concorrencia, fatias.length || 1) }, workerLote));
+
+      logMsg(
+        `Envio concluído. Estações OK: ${estOk}/${estacoes.length} | Registros salvos: ${regOk}/${registros.length} | Erros: ${erros}`,
+        erros ? "warn" : "ok"
+      );
+
+      document.getElementById("btnLer").disabled = false;
+      document.getElementById("btnEnviar").disabled = estadoMemoria.registros.length === 0;
+      document.getElementById("btnParar").disabled = true;
+    }
+
+    carregarCfg();
+    atualizarResumoMemoria();
+  </script>
+</body>
+</html>

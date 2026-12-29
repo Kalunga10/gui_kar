@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estações Meteorológicas — Brasil / Goiás</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --surface: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --accent-soft: #e0f2fe;
+      --backdrop: rgba(15, 23, 42, 0.52);
+      --radius: 14px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 20px 32px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .container {
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .brand { display: flex; flex-direction: column; gap: 2px; }
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 12px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+    .status-dot.ok { background: #16a34a; }
+    .status-dot.err { background: #dc2626; }
+    .status-dot.loading { background: var(--accent); }
+
+    /* Filters */
+    .filters {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .filters-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 12px;
+    }
+    .span-2 { grid-column: span 2; }
+    .field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding-top: 2px;
+    }
+    button {
+      padding: 9px 15px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      font-weight: 600;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    button:active { transform: translateY(1px); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--text);
+    }
+    .btn-secondary:hover { background: var(--surface); }
+
+    /* Heatmap Sections */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .panel-head p {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .heat-controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+    .heat-controls .field { min-width: 155px; }
+    #mapaCalor {
+      width: 100%;
+      height: 360px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #e2e8f0;
+      z-index: 1;
+    }
+    .heat-legend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .legend-bar {
+      width: 180px;
+      height: 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+    }
+
+    /* Grid Heatmap Table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .heat-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      min-width: 620px;
+    }
+    .heat-table th, .heat-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      text-align: center;
+    }
+    .heat-table th:last-child, .heat-table td:last-child { border-right: none; }
+    .heat-table tr:last-child td { border-bottom: none; }
+    .heat-table th {
+      background: var(--surface);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .heat-table td.est-col {
+      text-align: left;
+      font-weight: 600;
+      background: var(--card);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .heat-table td.est-col:hover { color: var(--accent); }
+    .heat-table td.val-cell {
+      font-weight: 700;
+      border-radius: 0;
+      min-width: 82px;
+    }
+
+    /* Cards Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 14px;
+      flex: 1;
+      align-content: start;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+    }
+    .card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+      transform: translateY(-2px);
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badges { display: inline-flex; align-items: center; gap: 6px; }
+    .codigo {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-radius: 999px;
+      padding: 3px 9px;
+      letter-spacing: 0.03em;
+    }
+    .meta-tag {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+    .data-hora { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .estacao { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+    .stat-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .stat strong {
+      display: block;
+      font-size: 14.5px;
+      color: var(--text);
+    }
+    .icon { width: 14px; height: 14px; flex-shrink: 0; }
+
+    /* Horas de medição em UTC (09h, 12h, 15h, 21h, 00h UTC) */
+    .horas-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .horas-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .horas-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+    .hora-cell {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 4px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .hora-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .hora-val {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .hora-sub {
+      font-size: 9.5px;
+      color: var(--muted);
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .card-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding-top: 4px;
+      border-top: 1px dashed var(--border);
+    }
+    .card-foot .cta { color: var(--accent); font-weight: 600; }
+
+    .empty {
+      grid-column: 1 / -1;
+      background: var(--card);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 40px 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    footer {
+      margin-top: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--backdrop);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 800px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    .modal-title { margin: 0; font-size: 20px; }
+    .modal-sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .btn-close { background: var(--surface); color: var(--text); padding: 7px 12px; }
+
+    .leituras-select {
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .leituras-select .field { min-width: 170px; }
+    .leituras-select .hint {
+      font-size: 12px;
+      color: var(--muted);
+      padding-bottom: 10px;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 10px;
+    }
+    .detail-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .detail-item span { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .detail-item strong { font-size: 14px; color: var(--text); }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 720px) {
+      body { padding: 14px 12px 24px; }
+      .span-2 { grid-column: span 1; }
+      .grid { grid-template-columns: 1fr; }
+      .horas-grid { grid-template-columns: repeat(2, 1fr); }
+      #mapaCalor { height: 280px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Monitoramento Meteorológico — INMET</h1>
+        <p>Consulta de estações automáticas com médias, leituras UTC e mapas de calor</p>
+      </div>
+      <div class="status-pill">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="statusTxt">Aguardando consulta...</span>
+      </div>
+    </header>
+
+    <section class="filters">
+      <div class="filters-grid">
+        <div class="field span-2">
+          <label for="apiBase">Base da API</label>
+          <input id="apiBase" value="http://127.0.0.1:8000/api/v1" />
+        </div>
+        <div class="field">
+          <label for="filtroUf">UF</label>
+          <input id="filtroUf" placeholder="ex.: GO, DF" maxlength="2" />
+        </div>
+        <div class="field">
+          <label for="filtroRegiao">Região</label>
+          <select id="filtroRegiao">
+            <option value="">Todas</option>
+            <option value="CO">CO</option>
+            <option value="N">N</option>
+            <option value="NE">NE</option>
+            <option value="SE">SE</option>
+            <option value="S">S</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filtroCodigo">Código Estação</label>
+          <input id="filtroCodigo" placeholder="ex.: A002" />
+        </div>
+        <div class="field">
+          <label for="filtroData">Data BRT (calendário)</label>
+          <input id="filtroData" type="date" />
+        </div>
+        <div class="field">
+          <label for="filtroHora">Hora BRT</label>
+          <select id="filtroHora">
+            <option value="">Todas</option>
+            <option value="00:00">00:00</option>
+            <option value="03:00">03:00</option>
+            <option value="06:00">06:00</option>
+            <option value="09:00">09:00</option>
+            <option value="12:00">12:00</option>
+            <option value="15:00">15:00</option>
+            <option value="18:00">18:00</option>
+            <option value="21:00">21:00</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filtroLimite">Limite</label>
+          <input id="filtroLimite" type="number" value="200" min="1" max="2000" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" type="button" onclick="carregarRegistros()">Atualizar Dados</button>
+        <button class="btn-secondary" type="button" onclick="baixarCsv()">Baixar CSV</button>
+        <button class="btn-secondary" type="button" onclick="definirHoje()">Hoje</button>
+        <button class="btn-secondary" type="button" onclick="limparFiltros()">Limpar Filtros</button>
+      </div>
+    </section>
+
+    <!-- Mapa de Calor Geográfico -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Mapa de Calor Geográfico</h2>
+          <p>Distribuição espacial das estações carregadas (clique num ponto para abrir os detalhes)</p>
+        </div>
+        <div class="heat-controls">
+          <div class="field">
+            <label for="heatVar">Variável</label>
+            <select id="heatVar" onchange="renderizarMapasCalor()">
+              <option value="temp">Temperatura (°C)</option>
+              <option value="umid">Umidade (%)</option>
+              <option value="chuva">Chuva (mm)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="heatHora">Horário UTC</label>
+            <select id="heatHora" onchange="renderizarMapasCalor()">
+              <option value="media">Média carregada</option>
+              <option value="06:00">09h UTC</option>
+              <option value="09:00">12h UTC</option>
+              <option value="12:00">15h UTC</option>
+              <option value="18:00">21h UTC</option>
+              <option value="21:00">00h UTC</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div id="mapaCalor"></div>
+      <div class="heat-legend">
+        <span id="legendMin">—</span>
+        <div id="legendBar" class="legend-bar"></div>
+        <span id="legendMax">—</span>
+        <span id="legendInfo" style="margin-left:auto;"></span>
+      </div>
+    </section>
+
+    <!-- Mapa de Calor em Grade (Estação x Hora UTC) -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Grade de Calor — Estação × Hora UTC</h2>
+          <p>Comparação rápida entre estações nos horários 09h, 12h, 15h, 21h e 00h UTC</p>
+        </div>
+      </div>
+      <div id="gradeCalorWrap" class="table-wrap"></div>
+    </section>
+
+    <main id="cardsGrid" class="grid"></main>
+
+    <footer>
+      <span>Fonte dos dados: INMET (Instituto Nacional de Meteorologia) — Estações Automáticas.</span>
+      <span>Médias e leituras em UTC (BRT + 3h: 09h, 12h, 15h, 21h e 00h UTC) calculadas nos registros carregados.</span>
+    </footer>
+  </div>
+
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle" class="modal-title">Detalhes da Estação</h2>
+          <p id="modalSub" class="modal-sub"></p>
+        </div>
+        <button class="btn-close" type="button" onclick="fecharModal()">Fechar</button>
+      </div>
+
+      <div class="leituras-select">
+        <div class="field">
+          <label for="modalData">Data UTC (calendário)</label>
+          <input id="modalData" type="date" onchange="sincronizarModalPorData()" />
+        </div>
+        <div class="field">
+          <label for="modalHora">Hora UTC</label>
+          <select id="modalHora" onchange="renderizarLeituraModal()"></select>
+        </div>
+        <span id="modalDataHint" class="hint"></span>
+      </div>
+
+      <div id="modalDetalhes" class="detail-grid"></div>
+      <div class="modal-footer">
+        <button id="btnCsvEstacao" class="btn-secondary" type="button">Baixar CSV desta Estação</button>
+        <button class="btn-primary" type="button" onclick="fecharModal()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script>
+    const STORAGE_KEY = "cards_meteo_go_cfg_v3";
+    const HORAS_CARD = ["06:00", "09:00", "12:00", "18:00", "21:00"];
+    let estacoesAgrupadas = [];
+    let estacaoModalAtual = null;
+
+    let mapa = null;
+    let camadaHeat = null;
+    let camadaMarcadores = null;
+
+    const ICON_TERMOMETRO = `
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0Z" />
+      </svg>
+    `;
+
+    const ICON_AGUA = `
+      <svg class="icon" viewBox="0 0 24 24" fill="#0284c7" stroke="#0284c7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2.75C12 2.75 5.5 10.2 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10.2 12 2.75 12 2.75Z" />
+      </svg>
+    `;
+
+    const ICON_CHUVINHA = `
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+        <path d="M8 19v2" />
+        <path d="M12 17v3" />
+        <path d="M16 19v2" />
+      </svg>
+    `;
+
+    function isoParaBr(isoDate) {
+      if (!isoDate) return "";
+      const partes = String(isoDate).trim().split("-");
+      if (partes.length !== 3) return isoDate;
+      return `${partes[2]}/${partes[1]}/${partes[0]}`;
+    }
+
+    function brParaIso(dataBr) {
+      const m = String(dataBr || "").trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      return m ? `${m[3]}-${m[2]}-${m[1]}` : "";
+    }
+
+    function normalizarHora(hora) {
+      const m = String(hora || "").trim().match(/^(\d{1,2}):(\d{2})/);
+      if (!m) return "";
+      return `${m[1].padStart(2, "0")}:${m[2]}`;
+    }
+
+    function brtParaUtcHora(horaBrt) {
+      const m = normalizarHora(horaBrt).match(/^(\d{2}):(\d{2})$/);
+      if (!m) return "";
+      const h = (Number(m[1]) + 3) % 24;
+      return `${String(h).padStart(2, "0")}:${m[2]}`;
+    }
+
+    function brtParaUtcDataHora(dataBrt, horaBrt) {
+      const iso = brParaIso(dataBrt);
+      const hm = normalizarHora(horaBrt).match(/^(\d{2}):(\d{2})$/);
+      if (!iso || !hm) {
+        return { dataUtc: String(dataBrt || ""), horaUtc: normalizarHora(horaBrt) };
+      }
+      const [y, m, d] = iso.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d, Number(hm[1]) + 3, Number(hm[2])));
+      const dd = String(dt.getUTCDate()).padStart(2, "0");
+      const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+      const yyyy = dt.getUTCFullYear();
+      const hh = String(dt.getUTCHours()).padStart(2, "0");
+      const min = String(dt.getUTCMinutes()).padStart(2, "0");
+      return { dataUtc: `${dd}/${mm}/${yyyy}`, horaUtc: `${hh}:${min}` };
+    }
+
+    function obterUtcReg(reg) {
+      const dirData = String(lerCampo(reg, ["data_utc", "Data_UTC"]) || "").trim();
+      const dirHora = normalizarHora(lerCampo(reg, ["hora_utc", "Hora_UTC"]) || "");
+      if (dirData && dirHora) {
+        return { dataUtc: dirData, horaUtc: dirHora };
+      }
+      const dataBrt = String(lerCampo(reg, ["data_brt", "Data_BRT"]) || "");
+      const horaBrt = String(lerCampo(reg, ["hora_brt", "Hora_BRT"]) || "");
+      const calc = brtParaUtcDataHora(dataBrt, horaBrt);
+      return {
+        dataUtc: dirData || calc.dataUtc,
+        horaUtc: dirHora || calc.horaUtc,
+      };
+    }
+
+    function setStatus(texto, tipo = "") {
+      document.getElementById("statusTxt").textContent = texto;
+      const dot = document.getElementById("statusDot");
+      dot.className = "status-dot" + (tipo ? ` ${tipo}` : "");
+    }
+
+    function cfgAtual() {
+      const dataIso = document.getElementById("filtroData").value.trim();
+      return {
+        apiBase: document.getElementById("apiBase").value.trim().replace(/\/+$/, ""),
+        uf: document.getElementById("filtroUf").value.trim().toUpperCase(),
+        regiao: document.getElementById("filtroRegiao").value.trim().toUpperCase(),
+        codigo: document.getElementById("filtroCodigo").value.trim().toUpperCase(),
+        dataIso,
+        dataBrt: isoParaBr(dataIso),
+        horaBrt: document.getElementById("filtroHora").value.trim(),
+        limite: document.getElementById("filtroLimite").value.trim() || "200",
+      };
+    }
+
+    function salvarCfg(cfg) {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            apiBase: cfg.apiBase,
+            uf: cfg.uf,
+            regiao: cfg.regiao,
+            dataIso: cfg.dataIso,
+            limite: cfg.limite
+          })
+        );
+      } catch (_) {}
+    }
+
+    function carregarCfg() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved.apiBase) document.getElementById("apiBase").value = saved.apiBase;
+        if (saved.uf) document.getElementById("filtroUf").value = saved.uf;
+        if (saved.regiao) document.getElementById("filtroRegiao").value = saved.regiao;
+        if (saved.dataIso) document.getElementById("filtroData").value = saved.dataIso;
+        if (saved.limite) document.getElementById("filtroLimite").value = saved.limite;
+      } catch (_) {}
+    }
+
+    function definirHoje() {
+      const agora = new Date();
+      const yyyy = agora.getFullYear();
+      const mm = String(agora.getMonth() + 1).padStart(2, "0");
+      const dd = String(agora.getDate()).padStart(2, "0");
+      document.getElementById("filtroData").value = `${yyyy}-${mm}-${dd}`;
+      carregarRegistros();
+    }
+
+    function lerCampo(reg, chaves) {
+      for (const k of chaves) {
+        const v = reg[k];
+        if (v !== null && v !== undefined && String(v).trim() !== "" && String(v).trim() !== "-") {
+          return v;
+        }
+      }
+      return null;
+    }
+
+    function lerRef(reg, campo) {
+      const ref = reg && typeof reg.estacao_ref === "object" ? reg.estacao_ref : null;
+      const vRef = ref ? ref[campo] : null;
+      if (vRef !== null && vRef !== undefined && String(vRef).trim() !== "") return String(vRef).trim();
+      const vDir = reg ? reg[campo] : null;
+      if (vDir !== null && vDir !== undefined && String(vDir).trim() !== "") return String(vDir).trim();
+      return "";
+    }
+
+    function toNumero(v) {
+      if (v === null || v === undefined) return null;
+      const n = Number(String(v).replace(",", ".").trim());
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function fmtNum(v, sufixo = "") {
+      const n = toNumero(v);
+      if (n === null) return "—";
+      return `${n.toFixed(1).replace(/\.0$/, "")}${sufixo}`;
+    }
+
+    function mediaDe(valores) {
+      if (!valores.length) return null;
+      return valores.reduce((acc, n) => acc + n, 0) / valores.length;
+    }
+
+    function agruparPorEstacao(registros) {
+      const mapa = new Map();
+
+      registros.forEach((reg) => {
+        const codigo = String(lerCampo(reg, ["codigo", "Codigo"]) || "-").toUpperCase();
+        const estacao = String(lerCampo(reg, ["estacao", "Estacao"]) || "-");
+        const uf = lerRef(reg, "uf").toUpperCase();
+        const regiao = lerRef(reg, "regiao").toUpperCase();
+        const lat = toNumero(lerRef(reg, "latitude"));
+        const lon = toNumero(lerRef(reg, "longitude"));
+        const dataBrt = String(lerCampo(reg, ["data_brt", "Data_BRT"]) || "");
+        const horaBrt = normalizarHora(lerCampo(reg, ["hora_brt", "Hora_BRT"]) || "");
+
+        if (!mapa.has(codigo)) {
+          mapa.set(codigo, {
+            codigo,
+            estacao,
+            uf,
+            regiao,
+            lat,
+            lon,
+            registros: [],
+            temps: [],
+            umids: [],
+            chuvas: [],
+            datas: new Set(),
+            porHora: new Map(),
+          });
+        }
+
+        const grupo = mapa.get(codigo);
+        if (estacao !== "-") grupo.estacao = estacao;
+        if (uf) grupo.uf = uf;
+        if (regiao) grupo.regiao = regiao;
+        if (lat !== null) grupo.lat = lat;
+        if (lon !== null) grupo.lon = lon;
+        if (dataBrt) grupo.datas.add(dataBrt);
+        grupo.registros.push(reg);
+
+        const t = toNumero(lerCampo(reg, ["temp_inst_c", "Temp_Inst_C", "temperatura"]));
+        const u = toNumero(lerCampo(reg, ["umid_inst_pct", "Umid_Inst_pct", "umidade"]));
+        const c = toNumero(lerCampo(reg, ["chuva_mm", "Chuva_mm", "chuva"]));
+        if (t !== null) grupo.temps.push(t);
+        if (u !== null) grupo.umids.push(u);
+        if (c !== null) grupo.chuvas.push(c);
+
+        if (horaBrt && HORAS_CARD.includes(horaBrt)) {
+          const prevHora = String(lerCampo(grupo.porHora.get(horaBrt) || {}, ["data_hora_brt", "Data_Hora_BRT"]) || "");
+          const atualHora = String(lerCampo(reg, ["data_hora_brt", "Data_Hora_BRT"]) || "");
+          if (!grupo.porHora.has(horaBrt) || atualHora.localeCompare(prevHora) >= 0) {
+            grupo.porHora.set(horaBrt, reg);
+          }
+        }
+      });
+
+      mapa.forEach((grupo) => {
+        grupo.registros.sort((a, b) => {
+          const ua = obterUtcReg(a);
+          const ub = obterUtcReg(b);
+          const ka = `${brParaIso(ua.dataUtc)} ${ua.horaUtc}`;
+          const kb = `${brParaIso(ub.dataUtc)} ${ub.horaUtc}`;
+          return kb.localeCompare(ka);
+        });
+      });
+
+      return Array.from(mapa.values()).sort((a, b) => a.codigo.localeCompare(b.codigo));
+    }
+
+    function obterMetaVariavel(variavel) {
+      if (variavel === "umid") {
+        return {
+          nome: "Umidade",
+          unidade: "%",
+          chaves: ["umid_inst_pct", "Umid_Inst_pct", "umidade"],
+          gradiente: { 0.0: "#fef9c3", 0.4: "#bae6fd", 0.75: "#0284c7", 1.0: "#1e3a8a" },
+          cssGrad: "linear-gradient(90deg, #fef9c3, #bae6fd, #0284c7, #1e3a8a)",
+          corCelula: (t) => {
+            const h = 50 + t * 165;
+            const l = 94 - t * 44;
+            return { bg: `hsl(${h}, 78%, ${l}%)`, fg: t > 0.58 ? "#ffffff" : "#0f172a" };
+          },
+        };
+      }
+      if (variavel === "chuva") {
+        return {
+          nome: "Chuva",
+          unidade: " mm",
+          chaves: ["chuva_mm", "Chuva_mm", "chuva"],
+          gradiente: { 0.0: "#e0f2fe", 0.5: "#38bdf8", 0.8: "#2563eb", 1.0: "#1e3a8a" },
+          cssGrad: "linear-gradient(90deg, #f1f5f9, #7dd3fc, #2563eb, #1e3a8a)",
+          corCelula: (t) => {
+            if (t <= 0.01) return { bg: "#f8fafc", fg: "#475569" };
+            const l = 90 - t * 48;
+            return { bg: `hsl(217, 82%, ${l}%)`, fg: t > 0.52 ? "#ffffff" : "#0f172a" };
+          },
+        };
+      }
+      return {
+        nome: "Temperatura",
+        unidade: " °C",
+        chaves: ["temp_inst_c", "Temp_Inst_C", "temperatura"],
+        gradiente: { 0.0: "#2563eb", 0.35: "#22c55e", 0.7: "#facc15", 1.0: "#dc2626" },
+        cssGrad: "linear-gradient(90deg, #2563eb, #22c55e, #facc15, #dc2626)",
+        corCelula: (t) => {
+          const h = 215 - t * 210;
+          const l = 88 - t * 32;
+          return { bg: `hsl(${h}, 85%, ${l}%)`, fg: t > 0.65 || t < 0.12 ? "#0f172a" : "#0f172a" };
+        },
+      };
+    }
+
+    function valorDaEstacao(grupo, variavel, horaBrt) {
+      if (horaBrt === "media") {
+        if (variavel === "umid") return mediaDe(grupo.umids);
+        if (variavel === "chuva") return mediaDe(grupo.chuvas);
+        return mediaDe(grupo.temps);
+      }
+      const reg = grupo.porHora.get(horaBrt);
+      if (!reg) return null;
+      const meta = obterMetaVariavel(variavel);
+      return toNumero(lerCampo(reg, meta.chaves));
+    }
+
+    function garantirMapa() {
+      if (mapa || typeof L === "undefined") return;
+      mapa = L.map("mapaCalor", { scrollWheelZoom: true }).setView([-16.3, -49.3], 6);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 18,
+        attribution: "&copy; OpenStreetMap",
+      }).addTo(mapa);
+      camadaMarcadores = L.layerGroup().addTo(mapa);
+    }
+
+    function renderizarMapasCalor() {
+      const variavel = document.getElementById("heatVar").value;
+      const horaSel = document.getElementById("heatHora").value;
+      const meta = obterMetaVariavel(variavel);
+
+      // 1) Coleta valores para o mapa geográfico
+      const pontosGeo = [];
+      estacoesAgrupadas.forEach((grupo, idx) => {
+        if (grupo.lat === null || grupo.lon === null) return;
+        const val = valorDaEstacao(grupo, variavel, horaSel);
+        if (val === null) return;
+        pontosGeo.push({ grupo, idx, val });
+      });
+
+      const valsGeo = pontosGeo.map((p) => p.val);
+      const minGeo = valsGeo.length ? Math.min(...valsGeo) : 0;
+      const maxGeo = valsGeo.length ? Math.max(...valsGeo) : 1;
+      const spanGeo = maxGeo - minGeo || 1;
+
+      document.getElementById("legendBar").style.background = meta.cssGrad;
+      document.getElementById("legendMin").textContent = valsGeo.length ? fmtNum(minGeo, meta.unidade) : "—";
+      document.getElementById("legendMax").textContent = valsGeo.length ? fmtNum(maxGeo, meta.unidade) : "—";
+      document.getElementById("legendInfo").textContent =
+        `${pontosGeo.length} estação(ões) com coordenadas`;
+
+      garantirMapa();
+      if (mapa) {
+        if (camadaHeat) {
+          mapa.removeLayer(camadaHeat);
+          camadaHeat = null;
+        }
+        camadaMarcadores.clearLayers();
+
+        if (pontosGeo.length) {
+          const heatData = pontosGeo.map((p) => {
+            const norm = maxGeo === minGeo ? 0.6 : (p.val - minGeo) / spanGeo;
+            return [p.grupo.lat, p.grupo.lon, Math.max(0.15, norm)];
+          });
+
+          if (typeof L.heatLayer === "function") {
+            camadaHeat = L.heatLayer(heatData, {
+              radius: 42,
+              blur: 28,
+              maxZoom: 10,
+              minOpacity: 0.35,
+              gradient: meta.gradiente,
+            }).addTo(mapa);
+          }
+
+          const bounds = [];
+          pontosGeo.forEach((p) => {
+            bounds.push([p.grupo.lat, p.grupo.lon]);
+            const marker = L.circleMarker([p.grupo.lat, p.grupo.lon], {
+              radius: 7,
+              color: "#0f172a",
+              weight: 1.5,
+              fillColor: "#ffffff",
+              fillOpacity: 0.9,
+            }).addTo(camadaMarcadores);
+            marker.bindTooltip(
+              `<strong>${p.grupo.codigo} — ${p.grupo.estacao}</strong><br>${meta.nome}: ${fmtNum(p.val, meta.unidade)}`,
+              { direction: "top" }
+            );
+            marker.on("click", () => abrirModalEstacao(p.idx));
+          });
+          mapa.fitBounds(bounds, { padding: [36, 36], maxZoom: 9 });
+        }
+      }
+
+      // 2) Grade de Calor (Estação x Hora UTC)
+      const allVals = [];
+      estacoesAgrupadas.forEach((g) => {
+        HORAS_CARD.forEach((h) => {
+          const v = valorDaEstacao(g, variavel, h);
+          if (v !== null) allVals.push(v);
+        });
+      });
+      const minT = allVals.length ? Math.min(...allVals) : 0;
+      const maxT = allVals.length ? Math.max(...allVals) : 1;
+      const spanT = maxT - minT || 1;
+
+      const wrap = document.getElementById("gradeCalorWrap");
+      if (!estacoesAgrupadas.length) {
+        wrap.innerHTML = `<div style="padding:18px;color:#64748b;text-align:center;">Sem dados para exibir na grade.</div>`;
+        return;
+      }
+
+      const cabecalhos = HORAS_CARD.map((h) => `<th>${brtParaUtcHora(h).slice(0, 2)}h UTC</th>`).join("");
+      const linhas = estacoesAgrupadas.map((g, idx) => {
+        const tds = HORAS_CARD.map((h) => {
+          const v = valorDaEstacao(g, variavel, h);
+          if (v === null) return `<td class="val-cell" style="background:#f8fafc;color:#94a3b8;">—</td>`;
+          const norm = maxT === minT ? 0.5 : (v - minT) / spanT;
+          const { bg, fg } = meta.corCelula(norm);
+          return `<td class="val-cell" style="background:${bg};color:${fg};">${fmtNum(v, meta.unidade)}</td>`;
+        }).join("");
+        const mVal = valorDaEstacao(g, variavel, "media");
+        return `
+          <tr>
+            <td class="est-col" onclick="abrirModalEstacao(${idx})">${g.codigo} — ${g.estacao}</td>
+            ${tds}
+            <td class="val-cell" style="background:#f1f5f9;color:#0f172a;">${fmtNum(mVal, meta.unidade)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      wrap.innerHTML = `
+        <table class="heat-table">
+          <thead>
+            <tr>
+              <th style="text-align:left;">Estação</th>
+              ${cabecalhos}
+              <th>Média</th>
+            </tr>
+          </thead>
+          <tbody>${linhas}</tbody>
+        </table>
+      `;
+    }
+
+    function renderizarHorasCard(grupo) {
+      const celulas = HORAS_CARD.map((hora) => {
+        const reg = grupo.porHora.get(hora);
+        const horaUtc = brtParaUtcHora(hora);
+        const rotuloHora = `${horaUtc.slice(0, 2)}h UTC`;
+        if (!reg) {
+          return `
+            <div class="hora-cell" title="${rotuloHora} (BRT ${hora})">
+              <span class="hora-lbl">${rotuloHora}</span>
+              <span class="hora-val">—</span>
+              <span class="hora-sub">— · —</span>
+            </div>
+          `;
+        }
+        const temp = fmtNum(lerCampo(reg, ["temp_inst_c", "Temp_Inst_C", "temperatura"]), "°");
+        const umid = fmtNum(lerCampo(reg, ["umid_inst_pct", "Umid_Inst_pct", "umidade"]), "%");
+        const chuva = fmtNum(lerCampo(reg, ["chuva_mm", "Chuva_mm", "chuva"]), "mm");
+        return `
+          <div class="hora-cell" title="${rotuloHora} (BRT ${hora}): Temp ${temp} | Umid ${umid} | Chuva ${chuva}">
+            <span class="hora-lbl">${rotuloHora}</span>
+            <span class="hora-val">${temp}</span>
+            <span class="hora-sub">${umid} · ${chuva}</span>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="horas-box">
+          <div class="horas-title">
+            <span>Medições UTC (T · U · P)</span>
+            <span>09h / 12h / 15h / 21h / 00h</span>
+          </div>
+          <div class="horas-grid">${celulas}</div>
+        </div>
+      `;
+    }
+
+    function renderizarCards(grupos) {
+      const grid = document.getElementById("cardsGrid");
+      grid.innerHTML = "";
+
+      if (!grupos.length) {
+        grid.innerHTML = `<div class="empty">Nenhum registro encontrado para os filtros informados.</div>`;
+        return;
+      }
+
+      grupos.forEach((grupo, idx) => {
+        const mediaTemp = mediaDe(grupo.temps);
+        const mediaUmid = mediaDe(grupo.umids);
+        const mediaChuva = mediaDe(grupo.chuvas);
+        const datasTxt = Array.from(grupo.datas).slice(-1).join(", ");
+        const localTag = [grupo.uf, grupo.regiao].filter(Boolean).join(" / ") || "—";
+
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "card";
+        card.onclick = () => abrirModalEstacao(idx);
+        card.innerHTML = `
+          <div class="card-head">
+            <div class="badges">
+              <span class="codigo">${grupo.codigo}</span>
+              <span class="meta-tag">${localTag}</span>
+            </div>
+            <span class="data-hora">${datasTxt || `${grupo.registros.length} leitura(s)`}</span>
+          </div>
+          <h2 class="estacao">${grupo.estacao}</h2>
+          <div class="stats">
+            <div class="stat">
+              <span class="stat-label">${ICON_TERMOMETRO} Méd. Temp.</span>
+              <strong>${fmtNum(mediaTemp, " °C")}</strong>
+            </div>
+            <div class="stat">
+              <span class="stat-label">${ICON_AGUA} Méd. Umid.</span>
+              <strong>${fmtNum(mediaUmid, "%")}</strong>
+            </div>
+            <div class="stat">
+              <span class="stat-label">${ICON_CHUVINHA} Méd. Chuva</span>
+              <strong>${fmtNum(mediaChuva, " mm")}</strong>
+            </div>
+          </div>
+          ${renderizarHorasCard(grupo)}
+          <div class="card-foot">
+            <span>${grupo.registros.length} leitura(s)</span>
+            <span class="cta">Ver detalhes →</span>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function abrirModalEstacao(idx) {
+      const grupo = estacoesAgrupadas[idx];
+      if (!grupo) return;
+      estacaoModalAtual = grupo;
+
+      const mediaTemp = fmtNum(mediaDe(grupo.temps), " °C");
+      const mediaUmid = fmtNum(mediaDe(grupo.umids), "%");
+      const mediaChuva = fmtNum(mediaDe(grupo.chuvas), " mm");
+      const localInfo = [grupo.uf, grupo.regiao].filter(Boolean).join(" • ") || "UF/Região não informadas";
+
+      document.getElementById("modalTitle").textContent = `${grupo.codigo} — ${grupo.estacao}`;
+      document.getElementById("modalSub").textContent =
+        `${localInfo} | Médias: Temp. ${mediaTemp} | Umid. ${mediaUmid} | Chuva ${mediaChuva}`;
+
+      const primeiroReg = grupo.registros[0] || {};
+      const utcInicial = obterUtcReg(primeiroReg);
+      const dataInicialIso = brParaIso(utcInicial.dataUtc);
+
+      document.getElementById("modalData").value = dataInicialIso;
+      sincronizarModalPorData(utcInicial.horaUtc);
+
+      const ultimaData = Array.from(grupo.datas).slice(-1)[0] || "";
+      document.getElementById("btnCsvEstacao").onclick = () =>
+        baixarCsv(grupo.codigo, ultimaData, grupo.uf, grupo.regiao);
+      document.getElementById("modalBackdrop").classList.add("open");
+    }
+
+    function sincronizarModalPorData(horaPreferida = "") {
+      if (!estacaoModalAtual) return;
+      const iso = document.getElementById("modalData").value;
+      const hint = document.getElementById("modalDataHint");
+      const grupo = estacaoModalAtual;
+
+      const mapeados = grupo.registros.map((reg, i) => {
+        const utc = obterUtcReg(reg);
+        return {
+          i,
+          iso: brParaIso(utc.dataUtc),
+          br: utc.dataUtc,
+          hr: utc.horaUtc,
+        };
+      });
+
+      const doDia = iso ? mapeados.filter((item) => item.iso === iso) : mapeados;
+      const lista = doDia.length ? doDia : mapeados;
+
+      if (iso && !doDia.length) {
+        hint.textContent = `Sem leituras UTC em ${isoParaBr(iso)} — exibindo todas as datas carregadas.`;
+      } else {
+        hint.textContent = `${lista.length} horário(s) UTC disponível(is)`;
+      }
+
+      const selHora = document.getElementById("modalHora");
+      selHora.innerHTML = lista
+        .map((item) => {
+          const rotulo = doDia.length ? (item.hr || "—") : `${item.br} ${item.hr}`;
+          return `<option value="${item.i}">${rotulo}</option>`;
+        })
+        .join("");
+
+      if (horaPreferida) {
+        const match = lista.find((item) => item.hr === horaPreferida);
+        if (match) selHora.value = String(match.i);
+      }
+
+      renderizarLeituraModal();
+    }
+
+    function renderizarLeituraModal() {
+      if (!estacaoModalAtual) return;
+      const idx = Number(document.getElementById("modalHora").value) || 0;
+      const reg = estacaoModalAtual.registros[idx];
+      if (!reg) return;
+
+      const utc = obterUtcReg(reg);
+      const ref = reg && typeof reg.estacao_ref === "object" ? reg.estacao_ref : null;
+
+      const campos = [
+        ["UF / Região", `${lerRef(reg, "uf") || "—"} / ${lerRef(reg, "regiao") || "—"}`],
+        ["Latitude", ref && ref.latitude ? `${ref.latitude}°` : "—"],
+        ["Longitude", ref && ref.longitude ? `${ref.longitude}°` : "—"],
+        ["Altitude", ref && ref.altitude ? `${ref.altitude} m` : "—"],
+        ["Data / Hora UTC", `${utc.dataUtc || "—"} ${utc.horaUtc || "—"}`],
+        ["Temp. Instantânea", fmtNum(lerCampo(reg, ["temp_inst_c", "Temp_Inst_C"]), " °C")],
+        ["Temp. Máxima", fmtNum(lerCampo(reg, ["temp_max_c", "Temp_Max_C"]), " °C")],
+        ["Temp. Mínima", fmtNum(lerCampo(reg, ["temp_min_c", "Temp_Min_C"]), " °C")],
+        ["Umidade Instantânea", fmtNum(lerCampo(reg, ["umid_inst_pct", "Umid_Inst_pct"]), "%")],
+        ["Umidade Máxima", fmtNum(lerCampo(reg, ["umid_max_pct", "Umid_Max_pct"]), "%")],
+        ["Umidade Mínima", fmtNum(lerCampo(reg, ["umid_min_pct", "Umid_Min_pct"]), "%")],
+        ["Precipitação (hora)", fmtNum(lerCampo(reg, ["chuva_mm", "Chuva_mm", "chuva"]), " mm")],
+        ["Radiação", fmtNum(lerCampo(reg, ["radiacao_kj_m2", "Radiacao_Kj_m2"]), " kJ/m²")],
+        ["Orvalho Instantâneo", fmtNum(lerCampo(reg, ["pto_orvalho_inst_c", "Pto_Orvalho_Inst_C"]), " °C")],
+        ["Orvalho Máximo", fmtNum(lerCampo(reg, ["pto_orvalho_max_c", "Pto_Orvalho_Max_C"]), " °C")],
+        ["Orvalho Mínimo", fmtNum(lerCampo(reg, ["pto_orvalho_min_c", "Pto_Orvalho_Min_C"]), " °C")],
+        ["Pressão Instantânea", fmtNum(lerCampo(reg, ["pressao_inst_hpa", "Pressao_Inst_hPa"]), " hPa")],
+        ["Pressão Máxima", fmtNum(lerCampo(reg, ["pressao_max_hpa", "Pressao_Max_hPa"]), " hPa")],
+        ["Pressão Mínima", fmtNum(lerCampo(reg, ["pressao_min_hpa", "Pressao_Min_hPa"]), " hPa")],
+        ["Vento Velocidade", fmtNum(lerCampo(reg, ["vento_vel_ms", "Vento_Vel_ms"]), " m/s")],
+        ["Vento Direção", fmtNum(lerCampo(reg, ["vento_dir_graus", "Vento_Dir_graus"]), "°")],
+        ["Vento Rajada", fmtNum(lerCampo(reg, ["vento_raj_ms", "Vento_Raj_ms"]), " m/s")],
+      ];
+
+      document.getElementById("modalDetalhes").innerHTML = campos
+        .map(([rotulo, valor]) => `<div class="detail-item"><span>${rotulo}</span><strong>${valor}</strong></div>`)
+        .join("");
+    }
+
+    function fecharModal() {
+      document.getElementById("modalBackdrop").classList.remove("open");
+    }
+
+    document.getElementById("modalBackdrop").addEventListener("click", (e) => {
+      if (e.target.id === "modalBackdrop") fecharModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") fecharModal();
+    });
+    document.getElementById("filtroData").addEventListener("change", carregarRegistros);
+
+    async function carregarRegistros() {
+      const cfg = cfgAtual();
+      salvarCfg(cfg);
+      setStatus("Consultando API...", "loading");
+
+      const params = new URLSearchParams({ limite: cfg.limite });
+      if (cfg.uf) params.set("uf", cfg.uf);
+      if (cfg.regiao) params.set("regiao", cfg.regiao);
+      if (cfg.codigo) params.set("codigo", cfg.codigo);
+      if (cfg.dataBrt) params.set("data_brt", cfg.dataBrt);
+      if (cfg.horaBrt) params.set("hora_brt", cfg.horaBrt);
+
+      try {
+        const res = await fetch(`${cfg.apiBase}/meteo/go/?${params.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+          setStatus(`Erro HTTP ${res.status}`, "err");
+          return;
+        }
+        const registros = Array.isArray(data.registros) ? data.registros : [];
+        estacoesAgrupadas = agruparPorEstacao(registros);
+        renderizarCards(estacoesAgrupadas);
+        renderizarMapasCalor();
+        setStatus(`HTTP ${res.status} — ${estacoesAgrupadas.length} estações (${registros.length} leituras)`, "ok");
+      } catch (err) {
+        setStatus(`Falha de conexão: ${err.message}`, "err");
+      }
+    }
+
+    function baixarCsv(codigoOverride = "", dataOverride = "", ufOverride = "", regiaoOverride = "") {
+      const cfg = cfgAtual();
+      const params = new URLSearchParams();
+      const cod = codigoOverride || cfg.codigo;
+      const dt = dataOverride || cfg.dataBrt;
+      const uf = ufOverride || cfg.uf;
+      const regiao = regiaoOverride || cfg.regiao;
+      if (cod) params.set("codigo", cod);
+      if (dt) params.set("data_brt", dt);
+      if (uf) params.set("uf", uf);
+      if (regiao) params.set("regiao", regiao);
+      const qs = params.toString();
+      window.location.href = `${cfg.apiBase}/meteo/go/exportar-csv/${qs ? `?${qs}` : ""}`;
+    }
+
+    function limparFiltros() {
+      document.getElementById("filtroUf").value = "";
+      document.getElementById("filtroRegiao").value = "";
+      document.getElementById("filtroCodigo").value = "";
+      document.getElementById("filtroData").value = "";
+      document.getElementById("filtroHora").value = "";
+      carregarRegistros();
+    }
+
+    carregarCfg();
+    carregarRegistros();
+  </script>
+</body>
+</html>
