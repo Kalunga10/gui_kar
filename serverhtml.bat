@@ -4,7 +4,7 @@ title API MET GO - Painel Coletor Local
 
 cd /d "%~dp0"
 
-set "PORTA=8080"
+set "PORTA=5050"
 set "PAGINA=index.html"
 
 where python >nul 2>nul

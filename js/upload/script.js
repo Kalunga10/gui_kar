@@ -18,6 +18,7 @@ const MAPA_COLUNAS = {
   "pressao min. (hpa)": "pressao_min_hpa",
   "vel. vento (m/s)": "vento_vel_ms",
   "dir. vento (m/s)": "vento_dir_graus",
+  "dir. vento (graus)": "vento_dir_graus",
   "raj. vento (m/s)": "vento_raj_ms",
   "radiacao (kj/m²)": "radiacao_kj_m2",
   "chuva (mm)": "chuva_mm"
@@ -31,7 +32,10 @@ let registrosParseados = [];
 let cabecalhosOriginais = [];
 let conectado = false;
 let tokenSessao = "";
+let urlEstacoesAtiva = "";
 let urlUploadAtiva = "";
+let estacoesPorCodigo = new Map();
+let estacaoSelecionada = null;
 
 /* ==========================================================================
    2. Resolução de URLs e Autenticação
@@ -98,7 +102,6 @@ function carregarConexaoSalva() {
   }
 
   const elUrl = document.getElementById("upload-url");
-  const elChave = document.getElementById("upload-chave");
   const elLogin = document.getElementById("upload-login");
 
   if (elUrl) {
@@ -106,17 +109,16 @@ function carregarConexaoSalva() {
     elUrl.value = urlSalva || resolverUrl("ESTACOES_URL", URL_ESTACOES_PADRAO);
   }
 
-  if (elChave && salva.chave) elChave.value = salva.chave;
   if (elLogin && salva.login) elLogin.value = salva.login;
 }
 
 function salvarConexao(conn, urlUploadDefinida = "") {
   try {
     const urlLoginLimpa = sanearUrlHttp(conn.url) || URL_ESTACOES_PADRAO;
+    // Guarda apenas preferências não sensíveis (sem API key nem senha)
     const payload = {
       urlLogin: urlLoginLimpa,
       url: urlUploadDefinida || urlLoginLimpa,
-      chave: conn.chave,
       login: conn.login
     };
     localStorage.setItem(STORAGE_CONEXAO_KEY, JSON.stringify(payload));
@@ -150,7 +152,7 @@ function resolverUrlEstacoesLogin(urlInformada) {
     return parsed.toString();
   }
   if (/\/api\/v\d+\/?$/i.test(parsed.pathname)) {
-    return URL_ESTACOES_PADRAO;
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}/meteo/go/estacoes/`;
   }
 
   return parsed.toString();
@@ -162,7 +164,7 @@ function resolverUrlImportarCsv(urlLogin, corpoResposta = {}) {
   );
   if (doServidor) return doServidor;
 
-  const configurada = sanearUrlHttp(resolverUrl("UPLOAD_URL", URL_IMPORTAR_CSV_PADRAO));
+  const configurada = sanearUrlHttp(resolverUrl("UPLOAD_URL", ""));
   if (configurada && /\/importar-csv\/?$/i.test(new URL(configurada).pathname)) {
     return configurada;
   }
@@ -268,9 +270,18 @@ function renderizarTabela(headers, registros) {
     contador.textContent = `${registros.length} ${registros.length === 1 ? "linha" : "linhas"}`;
   }
 
+  if (thead) thead.textContent = "";
+  if (tbody) tbody.textContent = "";
+
   if (!registros.length) {
-    if (thead) thead.innerHTML = "";
-    if (tbody) tbody.innerHTML = `<tr><td class="condition">Sem registos carregados.</td></tr>`;
+    if (tbody) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.className = "condition";
+      td.textContent = "Sem registos carregados.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    }
     return;
   }
 
@@ -278,21 +289,26 @@ function renderizarTabela(headers, registros) {
   const chaves = Object.keys(registros[0]).slice(0, 10);
 
   if (thead) {
-    thead.innerHTML = `<tr>${colunasExibidas.map((h) => `<th>${h}</th>`).join("")}</tr>`;
+    const tr = document.createElement("tr");
+    colunasExibidas.forEach((h) => {
+      const th = document.createElement("th");
+      th.textContent = h;
+      tr.appendChild(th);
+    });
+    thead.appendChild(tr);
   }
+
   if (tbody) {
-    tbody.innerHTML = registros
-      .slice(0, 100)
-      .map(
-        (reg) =>
-          `<tr>${chaves
-            .map((k) => {
-              const v = reg[k];
-              return `<td>${v === null || v === undefined || v === "" ? "---" : v}</td>`;
-            })
-            .join("")}</tr>`
-      )
-      .join("");
+    registros.slice(0, 100).forEach((reg) => {
+      const tr = document.createElement("tr");
+      chaves.forEach((k) => {
+        const td = document.createElement("td");
+        const v = reg[k];
+        td.textContent = v === null || v === undefined || v === "" ? "---" : String(v);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
   }
 }
 
@@ -378,7 +394,7 @@ function parsearCsvMeteo(texto) {
 }
 
 /* ==========================================================================
-   5. Fluxo de Conexão (API Principal -> Estações -> Seta URL Upload)
+   5. Fluxo de Conexão e Busca dos Dados da Estação
    ========================================================================== */
 async function conectarECarregarEstacoes() {
   const conn = obterConexao();
@@ -396,6 +412,10 @@ async function conectarECarregarEstacoes() {
 
   if (btnConectar) btnConectar.disabled = true;
   urlUploadAtiva = "";
+  urlEstacoesAtiva = "";
+  estacoesPorCodigo = new Map();
+  estacaoSelecionada = null;
+
   setEstadoConexao("A autenticar na API principal...", false);
   setStatus("A validar credenciais e carregar estações...", "info");
 
@@ -432,34 +452,52 @@ async function conectarECarregarEstacoes() {
         ? json
         : [];
 
-    // Login/conexão validado: agora define automaticamente a URL de importação de CSV
-    urlUploadAtiva = resolverUrlImportarCsv(urlEstacoes.toString(), json);
+    urlEstacoesAtiva = urlEstacoes.toString().split("?")[0];
+    urlUploadAtiva = resolverUrlImportarCsv(urlEstacoesAtiva, json);
     if (elUrl) elUrl.value = urlUploadAtiva;
-    salvarConexao({ ...conn, url: urlEstacoes.toString() }, urlUploadAtiva);
+    salvarConexao({ ...conn, url: urlEstacoesAtiva }, urlUploadAtiva);
+
+    if (selectEstacao) selectEstacao.textContent = "";
 
     if (!estacoes.length) {
       if (selectEstacao) {
-        selectEstacao.innerHTML = `<option value="">Nenhuma estação encontrada</option>`;
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Nenhuma estação encontrada";
+        selectEstacao.appendChild(opt);
       }
       setEstadoConexao(`Conectado (${conn.login}) — sem estações na região ${regiao}.`, true);
       setStatus(`Conectado. Destino de upload definido para ${urlUploadAtiva}.`, "info");
       return;
     }
 
-    if (selectEstacao) {
-      selectEstacao.innerHTML = estacoes
-        .map((e) => {
-          const codigo = e.codigo_wmo ?? e.codigo ?? "";
-          const nome = e.estacao ?? e.nome ?? codigo;
-          return `<option value="${codigo}">${codigo} - ${nome}</option>`;
-        })
-        .join("");
-    }
+    estacoes.forEach((e) => {
+      const codigo = String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase();
+      if (!codigo) return;
+      const normalizada = {
+        codigo_wmo: codigo,
+        estacao: String(e.estacao ?? e.nome ?? codigo).trim(),
+        uf: String(e.uf ?? "").trim().toUpperCase(),
+        regiao: String(e.regiao ?? regiao).trim().toUpperCase(),
+        latitude: e.latitude ?? null,
+        longitude: e.longitude ?? null,
+        altitude: e.altitude ?? null
+      };
+      estacoesPorCodigo.set(codigo, normalizada);
 
-    setEstadoConexao(`Conectado (${conn.login}) — ${estacoes.length} estações carregadas.`, true);
-    setStatus(`Login OK. URL de upload definida para ${urlUploadAtiva}.`, "ok");
+      if (selectEstacao) {
+        const opt = document.createElement("option");
+        opt.value = normalizada.codigo_wmo;
+        opt.textContent = `${normalizada.codigo_wmo} - ${normalizada.estacao}`;
+        selectEstacao.appendChild(opt);
+      }
+    });
+
+    setEstadoConexao(`Conectado (${conn.login}) — ${estacoesPorCodigo.size} estações carregadas.`, true);
+    await aoSelecionarEstacao();
   } catch (err) {
     urlUploadAtiva = "";
+    urlEstacoesAtiva = "";
     setEstadoConexao("Desconectado — falha na conexão.", false);
     const detalhe =
       err instanceof TypeError
@@ -470,6 +508,67 @@ async function conectarECarregarEstacoes() {
     if (btnConectar) btnConectar.disabled = false;
     atualizarBotaoEnvio();
   }
+}
+
+async function aoSelecionarEstacao() {
+  const codigo = (document.getElementById("upload-estacao")?.value || "").trim().toUpperCase();
+  if (!codigo) {
+    estacaoSelecionada = null;
+    atualizarBotaoEnvio();
+    return;
+  }
+
+  // Usa cache local imediatamente
+  estacaoSelecionada = estacoesPorCodigo.get(codigo) || {
+    codigo_wmo: codigo,
+    estacao: codigo,
+    uf: "",
+    regiao: document.getElementById("upload-regiao")?.value || ""
+  };
+
+  // Busca dados atualizados da estação na API para garantir consistência no cadastro
+  if (urlEstacoesAtiva) {
+    try {
+      const conn = obterConexao();
+      const urlDetalhe = new URL(urlEstacoesAtiva);
+      urlDetalhe.searchParams.set("codigo_wmo", codigo);
+
+      const res = await fetch(urlDetalhe.toString(), {
+        headers: montarHeadersAutenticacao(conn)
+      });
+
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        const lista = Array.isArray(json?.estacoes)
+          ? json.estacoes
+          : Array.isArray(json)
+            ? json
+            : [];
+        const encontrada = lista[0];
+        if (encontrada) {
+          estacaoSelecionada = {
+            codigo_wmo: String(encontrada.codigo_wmo ?? encontrada.codigo ?? codigo).trim().toUpperCase(),
+            estacao: String(encontrada.estacao ?? encontrada.nome ?? codigo).trim(),
+            uf: String(encontrada.uf ?? "").trim().toUpperCase(),
+            regiao: String(encontrada.regiao ?? estacaoSelecionada.regiao).trim().toUpperCase(),
+            latitude: encontrada.latitude ?? null,
+            longitude: encontrada.longitude ?? null,
+            altitude: encontrada.altitude ?? null
+          };
+          estacoesPorCodigo.set(codigo, estacaoSelecionada);
+        }
+      }
+    } catch {
+      // Mantém dados do cache se a consulta pontual falhar
+    }
+  }
+
+  const infoUf = estacaoSelecionada.uf ? ` (${estacaoSelecionada.uf})` : "";
+  setStatus(
+    `Estação selecionada: ${estacaoSelecionada.codigo_wmo} - ${estacaoSelecionada.estacao}${infoUf}. Destino: ${urlUploadAtiva}.`,
+    "ok"
+  );
+  atualizarBotaoEnvio();
 }
 
 async function aoSelecionarArquivo(event) {
@@ -520,8 +619,8 @@ async function aoSubmeterUpload(event) {
     return;
   }
 
-  const regiao = document.getElementById("upload-regiao")?.value || "";
-  const codigo = document.getElementById("upload-estacao")?.value || "";
+  const codigo = (document.getElementById("upload-estacao")?.value || "").trim().toUpperCase();
+  const regiaoForm = document.getElementById("upload-regiao")?.value || "";
   const modo = document.getElementById("upload-modo")?.value || "multipart";
   const arquivo = document.getElementById("upload-arquivo")?.files?.[0];
 
@@ -530,12 +629,19 @@ async function aoSubmeterUpload(event) {
     return;
   }
 
+  const meta = estacaoSelecionada || estacoesPorCodigo.get(codigo) || {
+    codigo_wmo: codigo,
+    estacao: codigo,
+    uf: "",
+    regiao: regiaoForm
+  };
+
   const destinoUpload = sanearUrlHttp(urlUploadAtiva) || URL_IMPORTAR_CSV_PADRAO;
   const headers = montarHeadersAutenticacao(conn);
 
   const btn = document.getElementById("btn-enviar-upload");
   if (btn) btn.disabled = true;
-  setStatus(`A enviar ${registrosParseados.length} registos para ${codigo} (${regiao})...`, "info");
+  setStatus(`A enviar ${registrosParseados.length} registos para ${meta.codigo_wmo} - ${meta.estacao}...`, "info");
 
   try {
     let response;
@@ -547,19 +653,21 @@ async function aoSubmeterUpload(event) {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          regiao,
-          codigo,
-          login: conn.login,
-          senha: conn.senha,
+          regiao: meta.regiao || regiaoForm,
+          uf: meta.uf || "",
+          codigo: meta.codigo_wmo,
+          codigo_wmo: meta.codigo_wmo,
+          estacao: meta.estacao || "",
           registros: registrosParseados
         })
       });
     } else {
       const formData = new FormData();
-      formData.append("regiao", regiao);
-      formData.append("codigo", codigo);
-      formData.append("login", conn.login);
-      formData.append("senha", conn.senha);
+      formData.append("regiao", meta.regiao || regiaoForm);
+      formData.append("uf", meta.uf || "");
+      formData.append("codigo", meta.codigo_wmo);
+      formData.append("codigo_wmo", meta.codigo_wmo);
+      formData.append("estacao", meta.estacao || "");
       formData.append("arquivo", arquivo);
 
       response = await fetch(destinoUpload, {
@@ -574,8 +682,10 @@ async function aoSubmeterUpload(event) {
       throw new Error(corpo?.detail || corpo?.erro || `Erro HTTP ${response.status}`);
     }
 
-    const inseridos = corpo?.inseridos ?? corpo?.criados ?? registrosParseados.length;
-    setStatus(`Upload concluído com sucesso para ${codigo} (${inseridos} registos).`, "ok");
+    const salvos = corpo?.salvos ?? corpo?.inseridos ?? corpo?.criados ?? registrosParseados.length;
+    const qtdErros = Array.isArray(corpo?.erros) ? corpo.erros.length : 0;
+    const sufixoErros = qtdErros ? ` (${qtdErros} linha(s) com erro).` : ".";
+    setStatus(`Upload concluído para ${meta.codigo_wmo} (${salvos} registos salvos)${sufixoErros}`, "ok");
   } catch (err) {
     setStatus(`Falha no upload: ${err.message}`, "erro");
   } finally {
@@ -587,16 +697,25 @@ function limparFormulario() {
   const form = document.getElementById("upload-form");
   form?.reset();
   tokenSessao = "";
+  urlEstacoesAtiva = "";
   urlUploadAtiva = "";
+  estacoesPorCodigo = new Map();
+  estacaoSelecionada = null;
   registrosParseados = [];
   cabecalhosOriginais = [];
+
   const elUrl = document.getElementById("upload-url");
-  if (elUrl) elUrl.value = URL_ESTACOES_PADRAO;
+  if (elUrl) elUrl.value = resolverUrl("ESTACOES_URL", URL_ESTACOES_PADRAO);
+
   const resumo = document.getElementById("resumo-arquivo");
   const selectEstacao = document.getElementById("upload-estacao");
   if (resumo) resumo.textContent = "Nenhum ficheiro selecionado.";
   if (selectEstacao) {
-    selectEstacao.innerHTML = `<option value="">Conecte para carregar estações</option>`;
+    selectEstacao.textContent = "";
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "Conecte para carregar estações";
+    selectEstacao.appendChild(opt);
   }
   renderizarTabela([], []);
   setEstadoConexao("Desconectado — clique em Conectar para carregar as estações.", false);
@@ -618,7 +737,9 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
 ["upload-url", "upload-chave", "upload-login", "upload-senha"].forEach((id) => {
   document.getElementById(id)?.addEventListener("input", () => {
     tokenSessao = "";
+    urlEstacoesAtiva = "";
     urlUploadAtiva = "";
+    estacaoSelecionada = null;
     setEstadoConexao("Credenciais alteradas — clique em Conectar novamente.", false);
   });
 });
@@ -629,7 +750,7 @@ document.getElementById("upload-regiao")?.addEventListener("change", () => {
     conectarECarregarEstacoes();
   }
 });
-document.getElementById("upload-estacao")?.addEventListener("change", atualizarBotaoEnvio);
+document.getElementById("upload-estacao")?.addEventListener("change", aoSelecionarEstacao);
 document.getElementById("upload-arquivo")?.addEventListener("change", aoSelecionarArquivo);
 document.getElementById("upload-form")?.addEventListener("submit", aoSubmeterUpload);
 document.getElementById("btn-limpar-upload")?.addEventListener("click", limparFormulario);
