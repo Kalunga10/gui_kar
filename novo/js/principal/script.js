@@ -218,6 +218,7 @@ const ICONS = {
 
 let requisicaoAtualId = 0;
 let ultimoRegistroModal = null;
+let ultimaChaveCarregada = "";
 
 function resolverUrl(chave, caminhoPadrao) {
   return typeof window.imetResolverUrl === "function"
@@ -316,6 +317,10 @@ function obterFiltrosSelecionados() {
   };
 }
 
+function chaveFiltros(filtros) {
+  return `${filtros.regiao}|${filtros.estacao}|${filtros.data}`;
+}
+
 function deslocarDataBrt(dataBrt, dias) {
   const m = (dataBrt || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!m) return dataBrt;
@@ -334,7 +339,7 @@ function criarEstadoSemRegistos(filtros, mensagem = "") {
     time: "---",
     city: filtros.estacaoLabel || filtros.estacao || "---",
     tempMedia: null,
-    condition: mensagem || `Sem registos na API para ${filtros.estacao}`,
+    condition: mensagem || `Sem registros na API para ${filtros.estacao}`,
     icon: "cloudy",
     tempMin: null,
     tempMax: null,
@@ -390,7 +395,6 @@ function buscarDadoLocal(filtros) {
 }
 
 function mapearRegistrosBase(json, filtros) {
-  const fallback = buscarDadoLocal(filtros);
   const registros = Array.isArray(json?.registros) ? json.registros : [];
   if (!registros.length) return criarEstadoSemRegistos(filtros);
 
@@ -456,23 +460,25 @@ function mapearRegistrosBase(json, filtros) {
     windDir: grausParaDirecaoPt(dirDeg),
     windDeg: dirDeg ?? 0,
     raw: atual,
-    forecast: forecast.length ? forecast : fallback.forecast
+    forecast
   };
 }
 
 function mapearDadosDaAPI(json, filtros, meta = {}) {
   const registros = Array.isArray(json?.registros) ? json.registros : [];
   if (!registros.length) {
-    return criarEstadoSemRegistos(filtros, `Sem registos na API para ${filtros.estacao}`);
+    return criarEstadoSemRegistos(filtros, `Sem registros na API para ${filtros.estacao}`);
   }
 
   const dados = mapearRegistrosBase(json, filtros);
   const dataReal = registros[0]?.data_brt;
 
   if (meta.semDataNaSelecao && dataReal) {
+    dados.date = dataReal;
+    dados.dayName = diaSemanaPt(dataReal);
     dados.condition = meta.fallbackRegiao
-      ? `Último registo (${dataReal} · outra região)`
-      : `Último registo (${dataReal})`;
+      ? `Último registro (${dataReal} · outra região)`
+      : `Último registro (${dataReal})`;
   }
 
   return dados;
@@ -656,6 +662,8 @@ async function sincronizarEstacoesPorRegiao(regiao) {
 async function carregarClima() {
   const idRequisicao = ++requisicaoAtualId;
   const filtros = obterFiltrosSelecionados();
+  ultimaChaveCarregada = chaveFiltros(filtros);
+
   const apiUrl = resolverUrl("CLIMA_URL", "/meteo/go/");
 
   if (!apiUrl) {
@@ -672,7 +680,7 @@ async function carregarClima() {
     if (idRequisicao !== requisicaoAtualId) return;
 
     if (!Array.isArray(json?.registros) || json.registros.length === 0) {
-      renderizar(criarEstadoSemRegistos(filtros, `Sem registos na API para ${filtros.estacao}`));
+      renderizar(criarEstadoSemRegistos(filtros, `Sem registros na API para ${filtros.estacao}`));
       return;
     }
 
@@ -680,7 +688,7 @@ async function carregarClima() {
   } catch (err) {
     console.error("Falha ao conectar na API:", err);
     if (idRequisicao !== requisicaoAtualId) return;
-    renderizar(criarEstadoSemRegistos(filtros, "Falha ao ligar à API"));
+    renderizar(criarEstadoSemRegistos(filtros, "Falha ao conectar na API"));
   }
 }
 
@@ -713,9 +721,19 @@ if (selectRegiao) {
   });
 }
 
-["select-estacao", "select-data"].forEach((id) => {
-  document.getElementById(id)?.addEventListener("change", carregarClima);
-});
+document.getElementById("select-estacao")?.addEventListener("change", carregarClima);
+
+const selectData = document.getElementById("select-data");
+if (selectData) {
+  const aoAlterarData = () => {
+    const filtros = obterFiltrosSelecionados();
+    if (!filtros.data) return;
+    if (chaveFiltros(filtros) === ultimaChaveCarregada) return;
+    carregarClima();
+  };
+  selectData.addEventListener("change", aoAlterarData);
+  selectData.addEventListener("input", aoAlterarData);
+}
 
 (async function init() {
   await sincronizarEstacoesPorRegiao(obterFiltrosSelecionados().regiao);
