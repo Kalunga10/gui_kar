@@ -35,16 +35,37 @@ let tokenSessao = "";
 /* ==========================================================================
    2. Resolução de URLs e Autenticação
    ========================================================================== */
+function sanearUrlHttp(valor) {
+  const texto = String(valor || "").trim();
+  if (!texto) return "";
+  const match = texto.match(/https?:\/\/.*/i);
+  if (!match) return "";
+  const bruto = match[0];
+  const segunda = bruto.slice(8).search(/https?:\/\//i);
+  const candidato = segunda >= 0 ? bruto.slice(8 + segunda) : bruto;
+  try {
+    const parsed = new URL(candidato);
+    return /^https?:$/i.test(parsed.protocol) ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
 function resolverUrl(chave, caminhoPadrao) {
   if (typeof window.imetResolverUrl === "function") {
-    return window.imetResolverUrl(chave, caminhoPadrao);
+    const resolvido = sanearUrlHttp(window.imetResolverUrl(chave, caminhoPadrao));
+    if (resolvido) return resolvido;
   }
   const base = (window.IMET_CONFIG?.API_BASE_URL || "").replace(/\/+$/, "");
-  return base ? `${base}${caminhoPadrao}` : caminhoPadrao;
+  if (base && /^https?:\/\//i.test(base) && caminhoPadrao.startsWith("/")) {
+    return sanearUrlHttp(`${base}${caminhoPadrao}`);
+  }
+  return sanearUrlHttp(caminhoPadrao) || caminhoPadrao;
 }
 
 function obterConexao() {
-  const url = (document.getElementById("upload-url")?.value || "").trim();
+  const urlBruta = (document.getElementById("upload-url")?.value || "").trim();
+  const url = sanearUrlHttp(urlBruta) || urlBruta;
   const chave = (document.getElementById("upload-chave")?.value || "").trim();
   const login = (document.getElementById("upload-login")?.value || "").trim();
   const senha = document.getElementById("upload-senha")?.value || "";
@@ -68,7 +89,7 @@ function validarConexaoObrigatoria(conn) {
 }
 
 function carregarConexaoSalva() {
-  const urlPadrao = resolverUrl("UPLOAD_URL", URL_UPLOAD_PADRAO);
+  const urlPadrao = sanearUrlHttp(resolverUrl("UPLOAD_URL", URL_UPLOAD_PADRAO)) || URL_UPLOAD_PADRAO;
   let salva = {};
   try {
     salva = JSON.parse(localStorage.getItem(STORAGE_CONEXAO_KEY) || "{}");
@@ -81,13 +102,11 @@ function carregarConexaoSalva() {
   const elLogin = document.getElementById("upload-login");
 
   if (elUrl) {
-    const urlSalva = (salva.url || "").trim();
-    if (/^https?:\/\//i.test(urlSalva) && !/\/api\/v1\/?$/i.test(urlSalva)) {
+    const urlSalva = sanearUrlHttp(salva.url);
+    if (urlSalva && !/\/api\/v1\/?$/i.test(new URL(urlSalva).pathname)) {
       elUrl.value = urlSalva;
-    } else if (/^https?:\/\//i.test(urlPadrao)) {
-      elUrl.value = urlPadrao;
     } else {
-      elUrl.value = URL_UPLOAD_PADRAO;
+      elUrl.value = urlPadrao;
     }
   }
 
@@ -97,9 +116,10 @@ function carregarConexaoSalva() {
 
 function salvarConexao(conn) {
   try {
+    const urlLimpa = sanearUrlHttp(conn.url) || URL_UPLOAD_PADRAO;
     localStorage.setItem(
       STORAGE_CONEXAO_KEY,
-      JSON.stringify({ url: conn.url, chave: conn.chave, login: conn.login })
+      JSON.stringify({ url: urlLimpa, chave: conn.chave, login: conn.login })
     );
   } catch {
     // ignora erro de armazenamento
@@ -121,47 +141,40 @@ function montarHeadersAutenticacao(conn) {
 
 function candidatasUrlEstacoes(uploadUrl, regiao) {
   const urls = [];
-  const configEstacoes = resolverUrl("ESTACOES_URL", URL_ESTACOES_PADRAO);
-
   const adicionar = (bruta) => {
-    if (!bruta) return;
-    try {
-      const u = new URL(bruta);
-      if (regiao) u.searchParams.set("regiao", regiao);
-      const finalUrl = u.toString();
-      if (!urls.includes(finalUrl)) urls.push(finalUrl);
-    } catch {
-      // ignora URL inválida
-    }
+    const limpa = sanearUrlHttp(bruta);
+    if (!limpa) return;
+    const u = new URL(limpa);
+    if (regiao) u.searchParams.set("regiao", regiao);
+    const finalUrl = u.toString();
+    if (!urls.includes(finalUrl)) urls.push(finalUrl);
   };
 
-  adicionar(configEstacoes);
+  // Endpoint dedicado para buscar estações
+  adicionar(resolverUrl("ESTACOES_URL", URL_ESTACOES_PADRAO));
 
-  const parsed = new URL(uploadUrl || URL_UPLOAD_PADRAO);
+  const baseUpload = sanearUrlHttp(uploadUrl) || URL_UPLOAD_PADRAO;
+  const parsed = new URL(baseUpload);
   adicionar(`${parsed.origin}/meteo/go/estacoes/`);
 
   const basePath = parsed.pathname
     .replace(/\/(meteo\/go\/)?(upload|importar-csv|salvar|importar|csv)\/?$/i, "")
     .replace(/\/+$/, "");
 
-  const rotas = [
+  for (const rota of [
     `${basePath}/meteo/go/estacoes/`,
     `${basePath}/estacoes/`,
-    `${basePath}/meteo_go/estacoes/`,
-    `${basePath}/`,
-    "/api/v1/estacoes/"
-  ];
-
-  for (const rota of rotas) {
-    const limpa = rota.replace(/\/{2,}/g, "/");
-    adicionar(`${parsed.origin}${limpa.startsWith("/") ? limpa : `/${limpa}`}`);
+    `${basePath}/meteo_go/estacoes/`
+  ]) {
+    const caminho = rota.replace(/\/{2,}/g, "/");
+    adicionar(`${parsed.origin}${caminho.startsWith("/") ? caminho : `/${caminho}`}`);
   }
 
   return urls;
 }
 
 function candidatasUrlToken(uploadUrl) {
-  const parsed = new URL(uploadUrl || URL_UPLOAD_PADRAO);
+  const parsed = new URL(sanearUrlHttp(uploadUrl) || URL_UPLOAD_PADRAO);
   const raiz = parsed.origin;
   const basePath = parsed.pathname.replace(/\/(meteo\/)?go\/(upload|importar-csv|salvar|importar|csv)\/?$/i, "");
   const prefixo = basePath && basePath !== "/" ? basePath.replace(/\/+$/, "") : "";
@@ -511,6 +524,7 @@ async function aoSubmeterUpload(event) {
 
   salvarConexao(conn);
   const headers = montarHeadersAutenticacao(conn);
+  const urlUpload = sanearUrlHttp(conn.url) || URL_UPLOAD_PADRAO;
 
   const btn = document.getElementById("btn-enviar-upload");
   if (btn) btn.disabled = true;
@@ -519,7 +533,7 @@ async function aoSubmeterUpload(event) {
   try {
     let response;
     if (modo === "json") {
-      response = await fetch(conn.url, {
+      response = await fetch(urlUpload, {
         method: "POST",
         headers: {
           ...headers,
@@ -541,7 +555,7 @@ async function aoSubmeterUpload(event) {
       formData.append("senha", conn.senha);
       formData.append("arquivo", arquivo);
 
-      response = await fetch(conn.url, {
+      response = await fetch(urlUpload, {
         method: "POST",
         headers,
         body: formData
