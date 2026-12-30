@@ -24,6 +24,8 @@ const MAPA_COLUNAS = {
 };
 
 const STORAGE_CONEXAO_KEY = "imet_upload_conexao";
+const URL_UPLOAD_PADRAO = "https://estacaoka.onrender.com/meteo/go/importar-csv/";
+const URL_ESTACOES_PADRAO = "https://estacaoka.onrender.com/meteo/go/estacoes/";
 
 let registrosParseados = [];
 let cabecalhosOriginais = [];
@@ -66,7 +68,7 @@ function validarConexaoObrigatoria(conn) {
 }
 
 function carregarConexaoSalva() {
-  const urlPadrao = resolverUrl("UPLOAD_URL", "/meteo/go/upload/");
+  const urlPadrao = resolverUrl("UPLOAD_URL", URL_UPLOAD_PADRAO);
   let salva = {};
   try {
     salva = JSON.parse(localStorage.getItem(STORAGE_CONEXAO_KEY) || "{}");
@@ -78,8 +80,16 @@ function carregarConexaoSalva() {
   const elChave = document.getElementById("upload-chave");
   const elLogin = document.getElementById("upload-login");
 
-  if (elUrl && salva.url) elUrl.value = salva.url;
-  else if (elUrl && /^https?:\/\//i.test(urlPadrao)) elUrl.value = urlPadrao;
+  if (elUrl) {
+    const urlSalva = (salva.url || "").trim();
+    if (/^https?:\/\//i.test(urlSalva) && !/\/api\/v1\/?$/i.test(urlSalva)) {
+      elUrl.value = urlSalva;
+    } else if (/^https?:\/\//i.test(urlPadrao)) {
+      elUrl.value = urlPadrao;
+    } else {
+      elUrl.value = URL_UPLOAD_PADRAO;
+    }
+  }
 
   if (elChave && salva.chave) elChave.value = salva.chave;
   if (elLogin && salva.login) elLogin.value = salva.login;
@@ -111,42 +121,49 @@ function montarHeadersAutenticacao(conn) {
 
 function candidatasUrlEstacoes(uploadUrl, regiao) {
   const urls = [];
-  const configEstacoes = resolverUrl("ESTACOES_URL", "");
+  const configEstacoes = resolverUrl("ESTACOES_URL", URL_ESTACOES_PADRAO);
 
-  if (/^https?:\/\//i.test(configEstacoes)) {
-    const u = new URL(configEstacoes);
-    if (regiao) u.searchParams.set("regiao", regiao);
-    urls.push(u.toString());
-  }
+  const adicionar = (bruta) => {
+    if (!bruta) return;
+    try {
+      const u = new URL(bruta);
+      if (regiao) u.searchParams.set("regiao", regiao);
+      const finalUrl = u.toString();
+      if (!urls.includes(finalUrl)) urls.push(finalUrl);
+    } catch {
+      // ignora URL inválida
+    }
+  };
 
-  const parsed = new URL(uploadUrl);
+  adicionar(configEstacoes);
+
+  const parsed = new URL(uploadUrl || URL_UPLOAD_PADRAO);
+  adicionar(`${parsed.origin}/meteo/go/estacoes/`);
+
   const basePath = parsed.pathname
-    .replace(/\/(upload|importar|csv)\/?$/i, "")
+    .replace(/\/(meteo\/go\/)?(upload|importar-csv|salvar|importar|csv)\/?$/i, "")
     .replace(/\/+$/, "");
 
   const rotas = [
-    `${basePath}/estacoes/`,
     `${basePath}/meteo/go/estacoes/`,
+    `${basePath}/estacoes/`,
     `${basePath}/meteo_go/estacoes/`,
     `${basePath}/`,
-    "/meteo/go/estacoes/",
     "/api/v1/estacoes/"
   ];
 
   for (const rota of rotas) {
     const limpa = rota.replace(/\/{2,}/g, "/");
-    const u = new URL(parsed.origin + (limpa.startsWith("/") ? limpa : `/${limpa}`));
-    if (regiao) u.searchParams.set("regiao", regiao);
-    if (!urls.includes(u.toString())) urls.push(u.toString());
+    adicionar(`${parsed.origin}${limpa.startsWith("/") ? limpa : `/${limpa}`}`);
   }
 
   return urls;
 }
 
 function candidatasUrlToken(uploadUrl) {
-  const parsed = new URL(uploadUrl);
+  const parsed = new URL(uploadUrl || URL_UPLOAD_PADRAO);
   const raiz = parsed.origin;
-  const basePath = parsed.pathname.replace(/\/(meteo\/)?go\/(upload|importar|csv)\/?$/i, "");
+  const basePath = parsed.pathname.replace(/\/(meteo\/)?go\/(upload|importar-csv|salvar|importar|csv)\/?$/i, "");
   const prefixo = basePath && basePath !== "/" ? basePath.replace(/\/+$/, "") : "";
   return [
     `${raiz}${prefixo}/token/`,
@@ -551,6 +568,8 @@ function limparFormulario() {
   tokenSessao = "";
   registrosParseados = [];
   cabecalhosOriginais = [];
+  const elUrl = document.getElementById("upload-url");
+  if (elUrl) elUrl.value = URL_UPLOAD_PADRAO;
   const resumo = document.getElementById("resumo-arquivo");
   const selectEstacao = document.getElementById("upload-estacao");
   if (resumo) resumo.textContent = "Nenhum ficheiro selecionado.";
