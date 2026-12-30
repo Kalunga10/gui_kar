@@ -1,3 +1,6 @@
+/* ==========================================================================
+   1. Constantes e Mapeamento de Colunas (INMET -> API)
+   ========================================================================== */
 const MAPA_COLUNAS = {
   data: "data_brt",
   "hora (utc)": "hora_utc",
@@ -27,6 +30,9 @@ let cabecalhosOriginais = [];
 let conectado = false;
 let tokenSessao = "";
 
+/* ==========================================================================
+   2. Resolução de URLs e Autenticação
+   ========================================================================== */
 function resolverUrl(chave, caminhoPadrao) {
   if (typeof window.imetResolverUrl === "function") {
     return window.imetResolverUrl(chave, caminhoPadrao);
@@ -103,18 +109,38 @@ function montarHeadersAutenticacao(conn) {
   return headers;
 }
 
-function derivarUrlEstacoes(uploadUrl) {
+function candidatasUrlEstacoes(uploadUrl, regiao) {
+  const urls = [];
   const configEstacoes = resolverUrl("ESTACOES_URL", "");
+
   if (/^https?:\/\//i.test(configEstacoes)) {
-    return configEstacoes;
+    const u = new URL(configEstacoes);
+    if (regiao) u.searchParams.set("regiao", regiao);
+    urls.push(u.toString());
   }
 
   const parsed = new URL(uploadUrl);
-  const limpa = parsed.pathname.replace(/\/(upload|importar|csv)\/?$/i, "");
-  const base = limpa.replace(/\/+$/, "");
-  parsed.pathname = `${base}/estacoes/`.replace(/\/{2,}/g, "/");
-  parsed.search = "";
-  return parsed.toString();
+  const basePath = parsed.pathname
+    .replace(/\/(upload|importar|csv)\/?$/i, "")
+    .replace(/\/+$/, "");
+
+  const rotas = [
+    `${basePath}/estacoes/`,
+    `${basePath}/meteo/go/estacoes/`,
+    `${basePath}/meteo_go/estacoes/`,
+    `${basePath}/`,
+    "/meteo/go/estacoes/",
+    "/api/v1/estacoes/"
+  ];
+
+  for (const rota of rotas) {
+    const limpa = rota.replace(/\/{2,}/g, "/");
+    const u = new URL(parsed.origin + (limpa.startsWith("/") ? limpa : `/${limpa}`));
+    if (regiao) u.searchParams.set("regiao", regiao);
+    if (!urls.includes(u.toString())) urls.push(u.toString());
+  }
+
+  return urls;
 }
 
 function candidatasUrlToken(uploadUrl) {
@@ -160,6 +186,9 @@ async function tentarObterToken(conn) {
   return "";
 }
 
+/* ==========================================================================
+   3. Interface, Estado e Tabela de Pré-visualização
+   ========================================================================== */
 function setStatus(mensagem, tipo = "info") {
   const el = document.getElementById("status-upload");
   if (!el) return;
@@ -176,6 +205,57 @@ function setEstadoConexao(texto, estaConectado) {
   atualizarBotaoEnvio();
 }
 
+function atualizarBotaoEnvio() {
+  const arquivo = document.getElementById("upload-arquivo")?.files?.[0];
+  const estacao = document.getElementById("upload-estacao")?.value;
+  const conn = obterConexao();
+  const conexaoValida = !validarConexaoObrigatoria(conn);
+  const btn = document.getElementById("btn-enviar-upload");
+  if (btn) {
+    btn.disabled = !(conectado && conexaoValida && arquivo && estacao && registrosParseados.length > 0);
+  }
+}
+
+function renderizarTabela(headers, registros) {
+  const thead = document.getElementById("tabela-head");
+  const tbody = document.getElementById("tabela-body");
+  const contador = document.getElementById("contador-registros");
+
+  if (contador) {
+    contador.textContent = `${registros.length} ${registros.length === 1 ? "linha" : "linhas"}`;
+  }
+
+  if (!registros.length) {
+    if (thead) thead.innerHTML = "";
+    if (tbody) tbody.innerHTML = `<tr><td class="condition">Sem registos carregados.</td></tr>`;
+    return;
+  }
+
+  const colunasExibidas = headers.slice(0, 10);
+  const chaves = Object.keys(registros[0]).slice(0, 10);
+
+  if (thead) {
+    thead.innerHTML = `<tr>${colunasExibidas.map((h) => `<th>${h}</th>`).join("")}</tr>`;
+  }
+  if (tbody) {
+    tbody.innerHTML = registros
+      .slice(0, 100)
+      .map(
+        (reg) =>
+          `<tr>${chaves
+            .map((k) => {
+              const v = reg[k];
+              return `<td>${v === null || v === undefined || v === "" ? "---" : v}</td>`;
+            })
+            .join("")}</tr>`
+      )
+      .join("");
+  }
+}
+
+/* ==========================================================================
+   4. Parser CSV (INMET / ; ou ,)
+   ========================================================================== */
 function normalizarCabecalho(col) {
   return String(col || "").replace(/^\uFEFF/, "").trim().toLowerCase();
 }
@@ -254,43 +334,9 @@ function parsearCsvMeteo(texto) {
   return { headers, registros };
 }
 
-function renderizarTabela(headers, registros) {
-  const thead = document.getElementById("tabela-head");
-  const tbody = document.getElementById("tabela-body");
-  const contador = document.getElementById("contador-registros");
-
-  if (contador) {
-    contador.textContent = `${registros.length} ${registros.length === 1 ? "linha" : "linhas"}`;
-  }
-
-  if (!registros.length) {
-    if (thead) thead.innerHTML = "";
-    if (tbody) tbody.innerHTML = `<tr><td class="condition">Sem registos carregados.</td></tr>`;
-    return;
-  }
-
-  const colunasExibidas = headers.slice(0, 10);
-  const chaves = Object.keys(registros[0]).slice(0, 10);
-
-  if (thead) {
-    thead.innerHTML = `<tr>${colunasExibidas.map((h) => `<th>${h}</th>`).join("")}</tr>`;
-  }
-  if (tbody) {
-    tbody.innerHTML = registros
-      .slice(0, 100)
-      .map(
-        (reg) =>
-          `<tr>${chaves
-            .map((k) => {
-              const v = reg[k];
-              return `<td>${v === null || v === undefined || v === "" ? "---" : v}</td>`;
-            })
-            .join("")}</tr>`
-      )
-      .join("");
-  }
-}
-
+/* ==========================================================================
+   5. Fluxo de Conexão, Estações e Upload
+   ========================================================================== */
 async function conectarECarregarEstacoes() {
   const conn = obterConexao();
   const erro = validarConexaoObrigatoria(conn);
@@ -312,27 +358,40 @@ async function conectarECarregarEstacoes() {
     tokenSessao = "";
     salvarConexao(conn);
 
-    const urlEstacoes = new URL(derivarUrlEstacoes(conn.url));
-    urlEstacoes.searchParams.set("regiao", regiao);
+    let res = null;
+    let rotaUsada = "";
 
-    let res = await fetch(urlEstacoes.toString(), {
-      headers: montarHeadersAutenticacao(conn)
-    });
+    for (const candidata of candidatasUrlEstacoes(conn.url, regiao)) {
+      let tentativa = await fetch(candidata, {
+        headers: montarHeadersAutenticacao(conn)
+      });
 
-    if (res.status === 401 || res.status === 403) {
-      const obtido = await tentarObterToken(conn);
-      if (obtido) {
-        res = await fetch(urlEstacoes.toString(), {
-          headers: montarHeadersAutenticacao(conn)
-        });
+      if (tentativa.status === 401 || tentativa.status === 403) {
+        const obtido = await tentarObterToken(conn);
+        if (obtido) {
+          tentativa = await fetch(candidata, {
+            headers: montarHeadersAutenticacao(conn)
+          });
+        }
+      }
+
+      if (tentativa.status === 401 || tentativa.status === 403) {
+        throw new Error(`Falha de autenticação (HTTP ${tentativa.status}). Verifique Chave, Login e Senha.`);
+      }
+
+      if (tentativa.ok) {
+        res = tentativa;
+        rotaUsada = new URL(candidata).pathname;
+        break;
+      }
+
+      if (tentativa.status !== 404) {
+        throw new Error(`Servidor respondeu com HTTP ${tentativa.status} em ${new URL(candidata).pathname}.`);
       }
     }
 
-    if (res.status === 401 || res.status === 403) {
-      throw new Error(`Falha de autenticação (HTTP ${res.status}). Verifique Chave, Login e Senha.`);
-    }
-    if (!res.ok) {
-      throw new Error(`Servidor respondeu com HTTP ${res.status} em ${urlEstacoes.pathname}.`);
+    if (!res) {
+      throw new Error("Nenhuma rota de estações encontrada (404). Confirme ESTACOES_URL no config.js ou no backend.");
     }
 
     const json = await res.json().catch(() => ({}));
@@ -347,7 +406,7 @@ async function conectarECarregarEstacoes() {
         selectEstacao.innerHTML = `<option value="">Nenhuma estação encontrada</option>`;
       }
       setEstadoConexao(`Conectado (${conn.login}) — sem estações na região ${regiao}.`, true);
-      setStatus(`Conectado, mas não há estações para a região ${regiao}.`, "info");
+      setStatus(`Conectado em ${rotaUsada}, mas não há estações para ${regiao}.`, "info");
       return;
     }
 
@@ -362,7 +421,7 @@ async function conectarECarregarEstacoes() {
     }
 
     setEstadoConexao(`Conectado (${conn.login}) — ${estacoes.length} estações carregadas.`, true);
-    setStatus("Conexão estabelecida. Selecione a estação e o CSV.", "ok");
+    setStatus(`Conexão estabelecida (${rotaUsada}). Selecione a estação e o CSV.`, "ok");
   } catch (err) {
     setEstadoConexao("Desconectado — falha na conexão.", false);
     const detalhe =
@@ -372,17 +431,6 @@ async function conectarECarregarEstacoes() {
     setStatus(`Erro ao conectar: ${detalhe}`, "erro");
   } finally {
     if (btnConectar) btnConectar.disabled = false;
-  }
-}
-
-function atualizarBotaoEnvio() {
-  const arquivo = document.getElementById("upload-arquivo")?.files?.[0];
-  const estacao = document.getElementById("upload-estacao")?.value;
-  const conn = obterConexao();
-  const conexaoValida = !validarConexaoObrigatoria(conn);
-  const btn = document.getElementById("btn-enviar-upload");
-  if (btn) {
-    btn.disabled = !(conectado && conexaoValida && arquivo && estacao && registrosParseados.length > 0);
   }
 }
 
@@ -514,6 +562,9 @@ function limparFormulario() {
   setStatus("Formulário limpo.", "info");
 }
 
+/* ==========================================================================
+   6. Eventos e Inicialização
+   ========================================================================== */
 document.getElementById("theme-toggle")?.addEventListener("click", () => {
   document.body.classList.toggle("theme-dark");
   document.body.classList.toggle("theme-light");
