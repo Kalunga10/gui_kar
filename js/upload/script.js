@@ -100,9 +100,6 @@ function montarHeadersAutenticacao(conn) {
       : `Bearer ${tokenEfetivo}`;
     headers["X-API-Key"] = conn.chave.replace(/^bearer\s+/i, "");
   }
-  if (conn.login) {
-    headers["X-Auth-User"] = conn.login;
-  }
   return headers;
 }
 
