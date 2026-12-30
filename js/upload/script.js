@@ -24,6 +24,18 @@ const MAPA_COLUNAS = {
   "chuva (mm)": "chuva_mm"
 };
 
+const ESTADOS_POR_REGIAO_UPLOAD = {
+  CO: ["DF", "GO", "MT", "MS"],
+  SE: ["ES", "MG", "RJ", "SP"],
+  S: ["PR", "RS", "SC"],
+  NE: ["AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"],
+  N: ["AC", "AP", "AM", "PA", "RO", "RR", "TO"]
+};
+
+const TODOS_ESTADOS_UPLOAD = Array.from(
+  new Set(Object.values(ESTADOS_POR_REGIAO_UPLOAD).flat())
+).sort();
+
 const STORAGE_CONEXAO_KEY = "imet_upload_conexao";
 const URL_ESTACOES_PADRAO = "https://estacaoka.onrender.com/meteo/go/estacoes/";
 const URL_IMPORTAR_CSV_PADRAO = "https://estacaoka.onrender.com/meteo/go/importar-csv/";
@@ -115,7 +127,6 @@ function carregarConexaoSalva() {
 function salvarConexao(conn, urlUploadDefinida = "") {
   try {
     const urlLoginLimpa = sanearUrlHttp(conn.url) || URL_ESTACOES_PADRAO;
-    // Guarda apenas preferências não sensíveis (sem API key nem senha)
     const payload = {
       urlLogin: urlLoginLimpa,
       url: urlUploadDefinida || urlLoginLimpa,
@@ -225,7 +236,89 @@ async function tentarObterToken(conn) {
 }
 
 /* ==========================================================================
-   3. Interface, Estado e Tabela de Pré-visualização
+   3. Cascata Região -> Estado (UF) -> Estação
+   ========================================================================== */
+function atualizarEstadosUploadPorRegiao(ufPreferida = "") {
+  const selectRegiao = document.getElementById("upload-regiao");
+  const selectEstado = document.getElementById("upload-estado");
+  if (!selectRegiao || !selectEstado) return;
+
+  const regiao = String(selectRegiao.value || "").trim().toUpperCase();
+  const baseUfs = regiao ? (ESTADOS_POR_REGIAO_UPLOAD[regiao] || []) : TODOS_ESTADOS_UPLOAD;
+
+  const ufsComEstacao = Array.from(
+    new Set(
+      Array.from(estacoesPorCodigo.values())
+        .map((e) => String(e.uf || "").trim().toUpperCase())
+        .filter((uf) => baseUfs.includes(uf))
+    )
+  ).sort();
+
+  const ufsExibidas = ufsComEstacao.length ? ufsComEstacao : baseUfs;
+  const atual = String(ufPreferida || selectEstado.value || "").trim().toUpperCase();
+
+  selectEstado.textContent = "";
+
+  const optTodos = document.createElement("option");
+  optTodos.value = "";
+  optTodos.textContent = "Todos os estados";
+  selectEstado.appendChild(optTodos);
+
+  ufsExibidas.forEach((uf) => {
+    const opt = document.createElement("option");
+    opt.value = uf;
+    opt.textContent = uf;
+    selectEstado.appendChild(opt);
+  });
+
+  if (ufsExibidas.includes(atual)) {
+    selectEstado.value = atual;
+  } else if (regiao === "CO" && ufsExibidas.includes("GO")) {
+    selectEstado.value = "GO";
+  } else {
+    selectEstado.value = "";
+  }
+}
+
+function preencherEstacoesUploadPorEstado(ufFiltro = "") {
+  const selectEstacao = document.getElementById("upload-estacao");
+  if (!selectEstacao) return;
+
+  const ufLimpa = String(ufFiltro || "").trim().toUpperCase();
+  const anterior = String(selectEstacao.value || "").trim().toUpperCase();
+  const todas = Array.from(estacoesPorCodigo.values());
+
+  const filtradas = ufLimpa
+    ? todas.filter((e) => String(e.uf || "").trim().toUpperCase() === ufLimpa)
+    : todas;
+
+  selectEstacao.textContent = "";
+
+  if (!filtradas.length) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = conectado
+      ? (ufLimpa ? `Nenhuma estação em ${ufLimpa}` : "Nenhuma estação encontrada")
+      : "Conecte para carregar estações";
+    selectEstacao.appendChild(opt);
+    estacaoSelecionada = null;
+    atualizarBotaoEnvio();
+    return;
+  }
+
+  filtradas.forEach((e) => {
+    const opt = document.createElement("option");
+    opt.value = e.codigo_wmo;
+    opt.textContent = `${e.codigo_wmo} - ${e.estacao}`;
+    selectEstacao.appendChild(opt);
+  });
+
+  const codigos = filtradas.map((e) => e.codigo_wmo);
+  selectEstacao.value = codigos.includes(anterior) ? anterior : codigos[0];
+}
+
+/* ==========================================================================
+   4. Interface, Estado e Tabela de Pré-visualização
    ========================================================================== */
 function setStatus(mensagem, tipo = "info") {
   const el = document.getElementById("status-upload");
@@ -313,7 +406,7 @@ function renderizarTabela(headers, registros) {
 }
 
 /* ==========================================================================
-   4. Parser CSV (INMET / ; ou ,)
+   5. Parser CSV (INMET / ; ou ,)
    ========================================================================== */
 function normalizarCabecalho(col) {
   return String(col || "").replace(/^\uFEFF/, "").trim().toLowerCase();
@@ -394,7 +487,7 @@ function parsearCsvMeteo(texto) {
 }
 
 /* ==========================================================================
-   5. Fluxo de Conexão e Busca dos Dados da Estação
+   6. Fluxo de Conexão e Busca dos Dados da Estação
    ========================================================================== */
 async function conectarECarregarEstacoes() {
   const conn = obterConexao();
@@ -406,9 +499,9 @@ async function conectarECarregarEstacoes() {
   }
 
   const btnConectar = document.getElementById("btn-conectar");
-  const selectEstacao = document.getElementById("upload-estacao");
   const elUrl = document.getElementById("upload-url");
   const regiao = document.getElementById("upload-regiao")?.value || "CO";
+  const ufPreferida = (document.getElementById("upload-estado")?.value || "").trim().toUpperCase();
 
   if (btnConectar) btnConectar.disabled = true;
   urlUploadAtiva = "";
@@ -457,24 +550,10 @@ async function conectarECarregarEstacoes() {
     if (elUrl) elUrl.value = urlUploadAtiva;
     salvarConexao({ ...conn, url: urlEstacoesAtiva }, urlUploadAtiva);
 
-    if (selectEstacao) selectEstacao.textContent = "";
-
-    if (!estacoes.length) {
-      if (selectEstacao) {
-        const opt = document.createElement("option");
-        opt.value = "";
-        opt.textContent = "Nenhuma estação encontrada";
-        selectEstacao.appendChild(opt);
-      }
-      setEstadoConexao(`Conectado (${conn.login}) — sem estações na região ${regiao}.`, true);
-      setStatus(`Conectado. Destino de upload definido para ${urlUploadAtiva}.`, "info");
-      return;
-    }
-
     estacoes.forEach((e) => {
       const codigo = String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase();
       if (!codigo) return;
-      const normalizada = {
+      estacoesPorCodigo.set(codigo, {
         codigo_wmo: codigo,
         estacao: String(e.estacao ?? e.nome ?? codigo).trim(),
         uf: String(e.uf ?? "").trim().toUpperCase(),
@@ -482,16 +561,18 @@ async function conectarECarregarEstacoes() {
         latitude: e.latitude ?? null,
         longitude: e.longitude ?? null,
         altitude: e.altitude ?? null
-      };
-      estacoesPorCodigo.set(codigo, normalizada);
-
-      if (selectEstacao) {
-        const opt = document.createElement("option");
-        opt.value = normalizada.codigo_wmo;
-        opt.textContent = `${normalizada.codigo_wmo} - ${normalizada.estacao}`;
-        selectEstacao.appendChild(opt);
-      }
+      });
     });
+
+    atualizarEstadosUploadPorRegiao(ufPreferida);
+    const ufAtiva = document.getElementById("upload-estado")?.value || "";
+    preencherEstacoesUploadPorEstado(ufAtiva);
+
+    if (!estacoesPorCodigo.size) {
+      setEstadoConexao(`Conectado (${conn.login}) — sem estações na região ${regiao}.`, true);
+      setStatus(`Conectado. Destino de upload definido para ${urlUploadAtiva}.`, "info");
+      return;
+    }
 
     setEstadoConexao(`Conectado (${conn.login}) — ${estacoesPorCodigo.size} estações carregadas.`, true);
     await aoSelecionarEstacao();
@@ -518,15 +599,13 @@ async function aoSelecionarEstacao() {
     return;
   }
 
-  // Usa cache local imediatamente
   estacaoSelecionada = estacoesPorCodigo.get(codigo) || {
     codigo_wmo: codigo,
     estacao: codigo,
-    uf: "",
+    uf: (document.getElementById("upload-estado")?.value || "").trim().toUpperCase(),
     regiao: document.getElementById("upload-regiao")?.value || ""
   };
 
-  // Busca dados atualizados da estação na API para garantir consistência no cadastro
   if (urlEstacoesAtiva) {
     try {
       const conn = obterConexao();
@@ -621,6 +700,7 @@ async function aoSubmeterUpload(event) {
 
   const codigo = (document.getElementById("upload-estacao")?.value || "").trim().toUpperCase();
   const regiaoForm = document.getElementById("upload-regiao")?.value || "";
+  const ufForm = (document.getElementById("upload-estado")?.value || "").trim().toUpperCase();
   const modo = document.getElementById("upload-modo")?.value || "multipart";
   const arquivo = document.getElementById("upload-arquivo")?.files?.[0];
 
@@ -632,9 +712,10 @@ async function aoSubmeterUpload(event) {
   const meta = estacaoSelecionada || estacoesPorCodigo.get(codigo) || {
     codigo_wmo: codigo,
     estacao: codigo,
-    uf: "",
+    uf: ufForm,
     regiao: regiaoForm
   };
+  const ufEnvio = meta.uf || ufForm;
 
   const destinoUpload = sanearUrlHttp(urlUploadAtiva) || URL_IMPORTAR_CSV_PADRAO;
   const headers = montarHeadersAutenticacao(conn);
@@ -654,7 +735,7 @@ async function aoSubmeterUpload(event) {
         },
         body: JSON.stringify({
           regiao: meta.regiao || regiaoForm,
-          uf: meta.uf || "",
+          uf: ufEnvio,
           codigo: meta.codigo_wmo,
           codigo_wmo: meta.codigo_wmo,
           estacao: meta.estacao || "",
@@ -664,7 +745,7 @@ async function aoSubmeterUpload(event) {
     } else {
       const formData = new FormData();
       formData.append("regiao", meta.regiao || regiaoForm);
-      formData.append("uf", meta.uf || "");
+      formData.append("uf", ufEnvio);
       formData.append("codigo", meta.codigo_wmo);
       formData.append("codigo_wmo", meta.codigo_wmo);
       formData.append("estacao", meta.estacao || "");
@@ -707,6 +788,8 @@ function limparFormulario() {
   const elUrl = document.getElementById("upload-url");
   if (elUrl) elUrl.value = resolverUrl("ESTACOES_URL", URL_ESTACOES_PADRAO);
 
+  atualizarEstadosUploadPorRegiao("GO");
+
   const resumo = document.getElementById("resumo-arquivo");
   const selectEstacao = document.getElementById("upload-estacao");
   if (resumo) resumo.textContent = "Nenhum ficheiro selecionado.";
@@ -723,7 +806,7 @@ function limparFormulario() {
 }
 
 /* ==========================================================================
-   6. Eventos e Inicialização
+   7. Eventos e Inicialização
    ========================================================================== */
 document.getElementById("theme-toggle")?.addEventListener("click", () => {
   document.body.classList.toggle("theme-dark");
@@ -745,15 +828,28 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
 });
 
 document.getElementById("btn-conectar")?.addEventListener("click", conectarECarregarEstacoes);
+
 document.getElementById("upload-regiao")?.addEventListener("change", () => {
+  atualizarEstadosUploadPorRegiao();
   if (conectado) {
     conectarECarregarEstacoes();
+  } else {
+    preencherEstacoesUploadPorEstado(document.getElementById("upload-estado")?.value || "");
   }
 });
+
+document.getElementById("upload-estado")?.addEventListener("change", async (e) => {
+  preencherEstacoesUploadPorEstado(e.target.value);
+  if (conectado) {
+    await aoSelecionarEstacao();
+  }
+});
+
 document.getElementById("upload-estacao")?.addEventListener("change", aoSelecionarEstacao);
 document.getElementById("upload-arquivo")?.addEventListener("change", aoSelecionarArquivo);
 document.getElementById("upload-form")?.addEventListener("submit", aoSubmeterUpload);
 document.getElementById("btn-limpar-upload")?.addEventListener("click", limparFormulario);
 
 carregarConexaoSalva();
+atualizarEstadosUploadPorRegiao("GO");
 atualizarBotaoEnvio();

@@ -20,7 +20,7 @@
 
     .upload-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
       margin-top: 12px;
     }
@@ -121,6 +121,12 @@
       background: rgba(0, 0, 0, 0.18);
     }
 
+    @media (max-width: 860px) {
+      .upload-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
     @media (max-width: 680px) {
       .upload-grid,
       .upload-grid-2 {
@@ -209,6 +215,17 @@
               <option value="N">Norte (N)</option>
               <option value="SE">Sudeste (SE)</option>
               <option value="S">Sul (S)</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="upload-estado">Estado (UF)</label>
+            <select id="upload-estado" name="uf">
+              <option value="">Todos os estados</option>
+              <option value="DF">DF</option>
+              <option value="GO" selected>GO</option>
+              <option value="MT">MT</option>
+              <option value="MS">MS</option>
             </select>
           </div>
 
