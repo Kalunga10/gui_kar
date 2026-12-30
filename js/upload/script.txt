@@ -25,6 +25,7 @@ const STORAGE_CONEXAO_KEY = "imet_upload_conexao";
 let registrosParseados = [];
 let cabecalhosOriginais = [];
 let conectado = false;
+let tokenSessao = "";
 
 function resolverUrl(chave, caminhoPadrao) {
   if (typeof window.imetResolverUrl === "function") {
@@ -45,7 +46,10 @@ function obterConexao() {
 function validarConexaoObrigatoria(conn) {
   if (!conn.url) return "Informe a URL do endpoint.";
   try {
-    new URL(conn.url);
+    const parsed = new URL(conn.url);
+    if (!/^https?:$/i.test(parsed.protocol)) {
+      return "A URL do endpoint deve começar com http:// ou https://.";
+    }
   } catch {
     return "A URL do endpoint é inválida.";
   }
@@ -69,7 +73,7 @@ function carregarConexaoSalva() {
   const elLogin = document.getElementById("upload-login");
 
   if (elUrl && salva.url) elUrl.value = salva.url;
-  else if (elUrl && urlPadrao.startsWith("http")) elUrl.value = urlPadrao;
+  else if (elUrl && /^https?:\/\//i.test(urlPadrao)) elUrl.value = urlPadrao;
 
   if (elChave && salva.chave) elChave.value = salva.chave;
   if (elLogin && salva.login) elLogin.value = salva.login;
@@ -88,10 +92,12 @@ function salvarConexao(conn) {
 
 function montarHeadersAutenticacao(conn) {
   const headers = {};
-  if (conn.chave) {
-    headers.Authorization = conn.chave.toLowerCase().startsWith("bearer ")
-      ? conn.chave
-      : `Bearer ${conn.chave}`;
+  const tokenEfetivo = tokenSessao || conn.chave;
+
+  if (tokenEfetivo) {
+    headers.Authorization = tokenEfetivo.toLowerCase().startsWith("bearer ")
+      ? tokenEfetivo
+      : `Bearer ${tokenEfetivo}`;
     headers["X-API-Key"] = conn.chave.replace(/^bearer\s+/i, "");
   }
   if (conn.login) {
@@ -101,11 +107,60 @@ function montarHeadersAutenticacao(conn) {
 }
 
 function derivarUrlEstacoes(uploadUrl) {
+  const configEstacoes = resolverUrl("ESTACOES_URL", "");
+  if (/^https?:\/\//i.test(configEstacoes)) {
+    return configEstacoes;
+  }
+
   const parsed = new URL(uploadUrl);
-  const basePath = parsed.pathname.replace(/\/upload\/?$/i, "/");
-  parsed.pathname = `${basePath.replace(/\/+$/, "")}/estacoes/`;
+  const limpa = parsed.pathname.replace(/\/(upload|importar|csv)\/?$/i, "");
+  const base = limpa.replace(/\/+$/, "");
+  parsed.pathname = `${base}/estacoes/`.replace(/\/{2,}/g, "/");
   parsed.search = "";
   return parsed.toString();
+}
+
+function candidatasUrlToken(uploadUrl) {
+  const parsed = new URL(uploadUrl);
+  const raiz = parsed.origin;
+  const basePath = parsed.pathname.replace(/\/(meteo\/)?go\/(upload|importar|csv)\/?$/i, "");
+  const prefixo = basePath && basePath !== "/" ? basePath.replace(/\/+$/, "") : "";
+  return [
+    `${raiz}${prefixo}/token/`,
+    `${raiz}${prefixo}/auth/login/`,
+    `${raiz}/api/token/`
+  ];
+}
+
+async function tentarObterToken(conn) {
+  const candidatos = candidatasUrlToken(conn.url);
+  for (const urlToken of candidatos) {
+    try {
+      const res = await fetch(urlToken, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-Key": conn.chave.replace(/^bearer\s+/i, "")
+        },
+        body: JSON.stringify({
+          username: conn.login,
+          login: conn.login,
+          password: conn.senha,
+          senha: conn.senha
+        })
+      });
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => ({}));
+      const token = data?.access || data?.token || data?.key || "";
+      if (token) {
+        tokenSessao = token;
+        return token;
+      }
+    } catch {
+      // tenta próxima rota candidata
+    }
+  }
+  return "";
 }
 
 function setStatus(mensagem, tipo = "info") {
@@ -212,27 +267,31 @@ function renderizarTabela(headers, registros) {
   }
 
   if (!registros.length) {
-    thead.innerHTML = "";
-    tbody.innerHTML = `<tr><td class="condition">Sem registos carregados.</td></tr>`;
+    if (thead) thead.innerHTML = "";
+    if (tbody) tbody.innerHTML = `<tr><td class="condition">Sem registos carregados.</td></tr>`;
     return;
   }
 
   const colunasExibidas = headers.slice(0, 10);
   const chaves = Object.keys(registros[0]).slice(0, 10);
 
-  thead.innerHTML = `<tr>${colunasExibidas.map((h) => `<th>${h}</th>`).join("")}</tr>`;
-  tbody.innerHTML = registros
-    .slice(0, 100)
-    .map(
-      (reg) =>
-        `<tr>${chaves
-          .map((k) => {
-            const v = reg[k];
-            return `<td>${v === null || v === undefined || v === "" ? "---" : v}</td>`;
-          })
-          .join("")}</tr>`
-    )
-    .join("");
+  if (thead) {
+    thead.innerHTML = `<tr>${colunasExibidas.map((h) => `<th>${h}</th>`).join("")}</tr>`;
+  }
+  if (tbody) {
+    tbody.innerHTML = registros
+      .slice(0, 100)
+      .map(
+        (reg) =>
+          `<tr>${chaves
+            .map((k) => {
+              const v = reg[k];
+              return `<td>${v === null || v === undefined || v === "" ? "---" : v}</td>`;
+            })
+            .join("")}</tr>`
+      )
+      .join("");
+  }
 }
 
 async function conectarECarregarEstacoes() {
@@ -253,38 +312,67 @@ async function conectarECarregarEstacoes() {
   setStatus("A autenticar e a carregar estações...", "info");
 
   try {
+    tokenSessao = "";
     salvarConexao(conn);
-    const headers = montarHeadersAutenticacao(conn);
+
     const urlEstacoes = new URL(derivarUrlEstacoes(conn.url));
     urlEstacoes.searchParams.set("regiao", regiao);
 
-    const res = await fetch(urlEstacoes.toString(), { headers });
+    let res = await fetch(urlEstacoes.toString(), {
+      headers: montarHeadersAutenticacao(conn)
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      const obtido = await tentarObterToken(conn);
+      if (obtido) {
+        res = await fetch(urlEstacoes.toString(), {
+          headers: montarHeadersAutenticacao(conn)
+        });
+      }
+    }
+
     if (res.status === 401 || res.status === 403) {
       throw new Error(`Falha de autenticação (HTTP ${res.status}). Verifique Chave, Login e Senha.`);
     }
     if (!res.ok) {
-      throw new Error(`Servidor respondeu com HTTP ${res.status}.`);
+      throw new Error(`Servidor respondeu com HTTP ${res.status} em ${urlEstacoes.pathname}.`);
     }
 
     const json = await res.json().catch(() => ({}));
-    const estacoes = Array.isArray(json?.estacoes) ? json.estacoes : [];
+    const estacoes = Array.isArray(json?.estacoes)
+      ? json.estacoes
+      : Array.isArray(json)
+        ? json
+        : [];
 
     if (!estacoes.length) {
-      selectEstacao.innerHTML = `<option value="">Nenhuma estação encontrada</option>`;
+      if (selectEstacao) {
+        selectEstacao.innerHTML = `<option value="">Nenhuma estação encontrada</option>`;
+      }
       setEstadoConexao(`Conectado (${conn.login}) — sem estações na região ${regiao}.`, true);
       setStatus(`Conectado, mas não há estações para a região ${regiao}.`, "info");
       return;
     }
 
-    selectEstacao.innerHTML = estacoes
-      .map((e) => `<option value="${e.codigo_wmo}">${e.codigo_wmo} - ${e.estacao}</option>`)
-      .join("");
+    if (selectEstacao) {
+      selectEstacao.innerHTML = estacoes
+        .map((e) => {
+          const codigo = e.codigo_wmo ?? e.codigo ?? "";
+          const nome = e.estacao ?? e.nome ?? codigo;
+          return `<option value="${codigo}">${codigo} - ${nome}</option>`;
+        })
+        .join("");
+    }
 
     setEstadoConexao(`Conectado (${conn.login}) — ${estacoes.length} estações carregadas.`, true);
-    setStatus(`Conexão estabelecida. Selecione a estação e o CSV.`, "ok");
+    setStatus("Conexão estabelecida. Selecione a estação e o CSV.", "ok");
   } catch (err) {
     setEstadoConexao("Desconectado — falha na conexão.", false);
-    setStatus(`Erro ao conectar: ${err.message}`, "erro");
+    const detalhe =
+      err instanceof TypeError
+        ? "Falha de rede ou CORS (verifique se a página está em HTTP/HTTPS e se o backend permite a origem)."
+        : err.message;
+    setStatus(`Erro ao conectar: ${detalhe}`, "erro");
   } finally {
     if (btnConectar) btnConectar.disabled = false;
   }
@@ -415,10 +503,15 @@ async function aoSubmeterUpload(event) {
 function limparFormulario() {
   const form = document.getElementById("upload-form");
   form?.reset();
+  tokenSessao = "";
   registrosParseados = [];
   cabecalhosOriginais = [];
-  document.getElementById("resumo-arquivo").textContent = "Nenhum ficheiro selecionado.";
-  document.getElementById("upload-estacao").innerHTML = `<option value="">Conecte para carregar estações</option>`;
+  const resumo = document.getElementById("resumo-arquivo");
+  const selectEstacao = document.getElementById("upload-estacao");
+  if (resumo) resumo.textContent = "Nenhum ficheiro selecionado.";
+  if (selectEstacao) {
+    selectEstacao.innerHTML = `<option value="">Conecte para carregar estações</option>`;
+  }
   renderizarTabela([], []);
   setEstadoConexao("Desconectado — clique em Conectar para carregar as estações.", false);
   setStatus("Formulário limpo.", "info");
@@ -435,6 +528,7 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
 
 ["upload-url", "upload-chave", "upload-login", "upload-senha"].forEach((id) => {
   document.getElementById(id)?.addEventListener("input", () => {
+    tokenSessao = "";
     setEstadoConexao("Credenciais alteradas — clique em Conectar novamente.", false);
   });
 });
