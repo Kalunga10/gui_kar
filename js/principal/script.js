@@ -161,6 +161,16 @@ const CATALOGO_LOCAL = {
   }
 };
 
+const ESTADOS_POR_REGIAO = {
+  "centro-oeste": ["DF", "GO", "MT", "MS"],
+  sudeste: ["ES", "MG", "RJ", "SP"],
+  sul: ["PR", "RS", "SC"],
+  nordeste: ["AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"],
+  norte: ["AC", "AP", "AM", "PA", "RO", "RR", "TO"]
+};
+
+const TODOS_ESTADOS = Array.from(new Set(Object.values(ESTADOS_POR_REGIAO).flat())).sort();
+
 const ICONS = {
   "partly-cloudy": `
     <svg viewBox="0 0 120 90">
@@ -219,6 +229,7 @@ const ICONS = {
 let requisicaoAtualId = 0;
 let ultimoRegistroModal = null;
 let ultimaChaveCarregada = "";
+let estacoesRegiaoCache = [];
 
 function resolverUrl(chave, caminhoPadrao) {
   return typeof window.imetResolverUrl === "function"
@@ -307,10 +318,11 @@ function condicaoPt(chuva) {
 
 function obterFiltrosSelecionados() {
   const selectEstacao = document.getElementById("select-estacao");
-  const codigo = selectEstacao?.value ?? "ESTAÇÃO KA";
+  const codigo = selectEstacao?.value ?? "";
   const textoOpcao = selectEstacao?.selectedOptions?.[0]?.textContent?.trim() || codigo;
   return {
     regiao: document.getElementById("select-regiao")?.value ?? "",
+    estado: (document.getElementById("select-estado")?.value ?? "").trim().toUpperCase(),
     estacao: codigo,
     estacaoLabel: textoOpcao,
     data: document.getElementById("select-data")?.value ?? ""
@@ -318,7 +330,7 @@ function obterFiltrosSelecionados() {
 }
 
 function chaveFiltros(filtros) {
-  return `${filtros.regiao}|${filtros.estacao}|${filtros.data}`;
+  return `${filtros.regiao}|${filtros.estado}|${filtros.estacao}|${filtros.data}`;
 }
 
 function deslocarDataBrt(dataBrt, dias) {
@@ -331,6 +343,69 @@ function deslocarDataBrt(dataBrt, dias) {
   return `${dd}/${mm}/${yyyy}`;
 }
 
+function atualizarEstadosPorRegiao(regiao, ufPreferida = "") {
+  const selectEstado = document.getElementById("select-estado");
+  if (!selectEstado) return;
+
+  const chave = (regiao || "").trim().toLowerCase();
+  const baseUfs = chave ? (ESTADOS_POR_REGIAO[chave] || []) : TODOS_ESTADOS;
+
+  const ufsComEstacao = Array.from(
+    new Set(
+      estacoesRegiaoCache
+        .map((e) => String(e.uf || "").trim().toUpperCase())
+        .filter((uf) => baseUfs.includes(uf))
+    )
+  ).sort();
+
+  const ufsExibidas = ufsComEstacao.length ? ufsComEstacao : baseUfs;
+  const atual = (ufPreferida || selectEstado.value || "").trim().toUpperCase();
+
+  selectEstado.innerHTML =
+    `<option value="">Todos os estados</option>` +
+    ufsExibidas.map((uf) => `<option value="${uf}">${uf}</option>`).join("");
+
+  if (ufsExibidas.includes(atual)) {
+    selectEstado.value = atual;
+  } else if (chave === "centro-oeste" && ufsExibidas.includes("GO")) {
+    selectEstado.value = "GO";
+  } else {
+    selectEstado.value = "";
+  }
+}
+
+function preencherEstacoesPorEstado(ufFiltro = "") {
+  const selectEstacao = document.getElementById("select-estacao");
+  if (!selectEstacao) return;
+
+  const ufLimpa = (ufFiltro || "").trim().toUpperCase();
+  const anterior = (selectEstacao.value || "").trim().toUpperCase();
+
+  const filtradas = ufLimpa
+    ? estacoesRegiaoCache.filter((e) => String(e.uf || "").trim().toUpperCase() === ufLimpa)
+    : estacoesRegiaoCache;
+
+  if (!filtradas.length) {
+    selectEstacao.innerHTML = `<option value="">${
+      ufLimpa ? `Nenhuma estação em ${ufLimpa}` : "Nenhuma estação encontrada"
+    }</option>`;
+    return;
+  }
+
+  selectEstacao.innerHTML = filtradas
+    .map((e) => {
+      const codigo = String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase();
+      const nome = String(e.estacao ?? e.nome ?? codigo).trim();
+      return `<option value="${codigo}">${codigo} - ${nome}</option>`;
+    })
+    .join("");
+
+  const codigos = filtradas.map((e) =>
+    String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase()
+  );
+  selectEstacao.value = codigos.includes(anterior) ? anterior : codigos[0];
+}
+
 function criarEstadoSemRegistos(filtros, mensagem = "") {
   const dataBrt = isoParaDataBrt(filtros.data) || "---";
   return {
@@ -339,7 +414,7 @@ function criarEstadoSemRegistos(filtros, mensagem = "") {
     time: "---",
     city: filtros.estacaoLabel || filtros.estacao || "---",
     tempMedia: null,
-    condition: mensagem || `Sem registros na API para ${filtros.estacao}`,
+    condition: mensagem || `Sem registros na API para ${filtros.estacao || "seleção"}`,
     icon: "cloudy",
     tempMin: null,
     tempMax: null,
@@ -488,30 +563,31 @@ async function buscarRegistrosComFallbackData(baseUrl, filtros, headers) {
   const regiaoApi = normalizarRegiaoApi(filtros.regiao);
   const dataBrt = isoParaDataBrt(filtros.data);
 
-  const montarUrl = (incluirData, incluirRegiao) => {
+  const montarUrl = (incluirData, incluirRegiao, incluirUf) => {
     const url = new URL(baseUrl);
     if (incluirRegiao && regiaoApi) url.searchParams.set("regiao", regiaoApi);
+    if (incluirUf && filtros.estado) url.searchParams.set("uf", filtros.estado);
     if (filtros.estacao) url.searchParams.set("codigo", filtros.estacao);
     if (incluirData && dataBrt) url.searchParams.set("data_brt", dataBrt);
     url.searchParams.set("limite", "200");
     return url.toString();
   };
 
-  let res = await fetch(montarUrl(true, true), { headers });
+  let res = await fetch(montarUrl(true, true, true), { headers });
   if (!res.ok) throw new Error(`Erro HTTP: ${res.status}`);
   let json = await res.json();
   if (Array.isArray(json?.registros) && json.registros.length > 0) {
     return { json, semDataNaSelecao: false, fallbackRegiao: false };
   }
 
-  res = await fetch(montarUrl(false, true), { headers });
+  res = await fetch(montarUrl(false, true, true), { headers });
   if (!res.ok) throw new Error(`Erro HTTP: ${res.status}`);
   json = await res.json();
   if (Array.isArray(json?.registros) && json.registros.length > 0) {
     return { json, semDataNaSelecao: true, fallbackRegiao: false };
   }
 
-  res = await fetch(montarUrl(false, false), { headers });
+  res = await fetch(montarUrl(false, false, false), { headers });
   if (!res.ok) throw new Error(`Erro HTTP: ${res.status}`);
   json = await res.json();
   return {
@@ -630,33 +706,29 @@ function fecharModalDetalhes() {
   modal.setAttribute("aria-hidden", "true");
 }
 
-async function sincronizarEstacoesPorRegiao(regiao) {
-  const selectEstacao = document.getElementById("select-estacao");
+async function sincronizarEstacoesPorRegiao(regiao, ufPreferida = "") {
   const estacoesUrl = resolverUrl("ESTACOES_URL", "/meteo/go/estacoes/");
-  if (!selectEstacao || !estacoesUrl) return;
+  estacoesRegiaoCache = [];
 
-  try {
-    const url = new URL(estacoesUrl);
-    const regiaoApi = normalizarRegiaoApi(regiao);
-    if (regiaoApi) url.searchParams.set("regiao", regiaoApi);
+  if (estacoesUrl) {
+    try {
+      const url = new URL(estacoesUrl);
+      const regiaoApi = normalizarRegiaoApi(regiao);
+      if (regiaoApi) url.searchParams.set("regiao", regiaoApi);
 
-    const response = await fetch(url.toString());
-    if (!response.ok) return;
-    const json = await response.json();
-    const estacoes = Array.isArray(json?.estacoes) ? json.estacoes : [];
-    if (!estacoes.length) return;
-
-    const valorAtual = selectEstacao.value;
-    selectEstacao.innerHTML = estacoes
-      .map((e) => `<option value="${e.codigo_wmo}">${e.codigo_wmo} - ${e.estacao}</option>`)
-      .join("");
-
-    if (estacoes.some((e) => e.codigo_wmo === valorAtual)) {
-      selectEstacao.value = valorAtual;
+      const response = await fetch(url.toString());
+      if (response.ok) {
+        const json = await response.json();
+        estacoesRegiaoCache = Array.isArray(json?.estacoes) ? json.estacoes : [];
+      }
+    } catch (err) {
+      console.warn("Não foi possível carregar estações da API:", err);
     }
-  } catch (err) {
-    console.warn("Não foi possível carregar estações da API:", err);
   }
+
+  atualizarEstadosPorRegiao(regiao, ufPreferida);
+  const ufSelecionada = document.getElementById("select-estado")?.value || "";
+  preencherEstacoesPorEstado(ufSelecionada);
 }
 
 async function carregarClima() {
@@ -668,6 +740,11 @@ async function carregarClima() {
 
   if (!apiUrl) {
     renderizar(buscarDadoLocal(filtros));
+    return;
+  }
+
+  if (!filtros.estacao) {
+    renderizar(criarEstadoSemRegistos(filtros, "Selecione uma estação válida"));
     return;
   }
 
@@ -721,6 +798,11 @@ if (selectRegiao) {
   });
 }
 
+document.getElementById("select-estado")?.addEventListener("change", (e) => {
+  preencherEstacoesPorEstado(e.target.value);
+  carregarClima();
+});
+
 document.getElementById("select-estacao")?.addEventListener("change", carregarClima);
 
 const selectData = document.getElementById("select-data");
@@ -736,6 +818,7 @@ if (selectData) {
 }
 
 (async function init() {
-  await sincronizarEstacoesPorRegiao(obterFiltrosSelecionados().regiao);
+  const regiaoInicial = document.getElementById("select-regiao")?.value || "centro-oeste";
+  await sincronizarEstacoesPorRegiao(regiaoInicial, "GO");
   carregarClima();
 })();
