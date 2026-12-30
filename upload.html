@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Upload de Registros Meteorológicos - IMET</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .upload-panel {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .upload-card {
+      padding: 20px 22px;
+    }
+
+    .upload-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .upload-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .filter-group input[type="url"],
+    .filter-group input[type="text"],
+    .filter-group input[type="password"] {
+      width: 100%;
+      padding: 7px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.12);
+      color: var(--card-text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      outline: none;
+    }
+
+    body.theme-light .filter-group input[type="url"],
+    body.theme-light .filter-group input[type="text"],
+    body.theme-light .filter-group input[type="password"] {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .upload-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 14px;
+    }
+
+    .file-drop {
+      margin-top: 12px;
+      padding: 16px;
+      border: 1.5px dashed var(--divider-color);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.12);
+    }
+
+    body.theme-light .file-drop {
+      background: rgba(6, 120, 150, 0.06);
+    }
+
+    .status-box {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      font-size: 0.9rem;
+      background: rgba(0, 0, 0, 0.14);
+    }
+
+    .status-box[data-tipo="ok"] {
+      border-color: rgba(46, 204, 113, 0.7);
+    }
+
+    .status-box[data-tipo="erro"] {
+      border-color: rgba(231, 76, 60, 0.8);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin-top: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+    }
+
+    table.registros-tabela {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+
+    table.registros-tabela th,
+    table.registros-tabela td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--divider-color);
+      text-align: left;
+    }
+
+    table.registros-tabela th {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      color: var(--card-muted);
+      background: rgba(0, 0, 0, 0.18);
+    }
+
+    @media (max-width: 680px) {
+      .upload-grid,
+      .upload-grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body class="theme-dark page-body">
+  <main class="upload-panel">
+    <section class="card upload-card">
+      <div class="card-header">
+        <h1>Registros Meteorológicos</h1>
+        <button id="theme-toggle" class="icon-btn" type="button" title="Alternar tema">◐</button>
+      </div>
+      <div class="divider"></div>
+
+      <form id="upload-form">
+        <div class="divider"></div>
+        <h2 class="city" style="margin-top: 10px;">Ligação e Autenticação</h2>
+
+        <div class="upload-grid-2">
+          <div class="filter-group">
+            <label for="upload-url">URL do Endpoint *</label>
+            <input
+              id="upload-url"
+              name="endpoint_url"
+              type="url"
+              required
+              placeholder="https://.../meteo/go/upload/"
+            />
+          </div>
+
+          <div class="filter-group">
+            <label for="upload-chave">Chave (API Key / Token) *</label>
+            <input
+              id="upload-chave"
+              name="api_key"
+              type="password"
+              required
+              autocomplete="off"
+              placeholder="Chave obrigatória"
+            />
+          </div>
+
+          <div class="filter-group">
+            <label for="upload-login">Login *</label>
+            <input
+              id="upload-login"
+              name="login"
+              type="text"
+              required
+              autocomplete="username"
+              placeholder="Login obrigatório"
+            />
+          </div>
+
+          <div class="filter-group">
+            <label for="upload-senha">Senha *</label>
+            <input
+              id="upload-senha"
+              name="senha"
+              type="password"
+              required
+              autocomplete="current-password"
+              placeholder="Senha obrigatória"
+            />
+          </div>
+        </div>
+
+        <div class="upload-actions">
+          <button id="btn-conectar" type="button" class="login-btn">
+            Conectar
+          </button>
+          <span id="estado-conexao" class="condition">Desconectado — clique em Conectar para carregar as estações.</span>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="upload-grid">
+          <div class="filter-group">
+            <label for="upload-regiao">Região *</label>
+            <select id="upload-regiao" name="regiao" required>
+              <option value="CO">Centro-Oeste (CO)</option>
+              <option value="NE">Nordeste (NE)</option>
+              <option value="N">Norte (N)</option>
+              <option value="SE">Sudeste (SE)</option>
+              <option value="S">Sul (S)</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="upload-estacao">Estação *</label>
+            <select id="upload-estacao" name="codigo" required disabled>
+              <option value="">Conecte para carregar estações</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="upload-modo">Envio à API *</label>
+            <select id="upload-modo" name="modo" required>
+              <option value="multipart">Ficheiro CSV (multipart/form-data)</option>
+              <option value="json">Registos convertidos (JSON)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="file-drop">
+          <label for="upload-arquivo" class="temp-label">Ficheiro CSV (padrão INMET / ; ou ,) *</label>
+          <input id="upload-arquivo" name="arquivo" type="file" accept=".csv,text/csv" required />
+          <span id="resumo-arquivo" class="condition">Nenhum ficheiro selecionado.</span>
+        </div>
+
+        <div class="upload-actions">
+          <button id="btn-enviar-upload" type="submit" class="details-btn" disabled>
+            Fazer upload
+          </button>
+          <button id="btn-limpar-upload" type="button" class="menu-btn">
+            Limpar
+          </button>
+        </div>
+
+        <div id="status-upload" class="status-box" role="status" aria-live="polite">
+          Preencha URL, Chave, Login e Senha e clique em Conectar para carregar as estações.
+        </div>
+      </form>
+    </section>
+
+    <section class="card upload-card">
+      <div class="card-header">
+        <h2 class="city">Pré-visualização dos Registros</h2>
+        <span id="contador-registros" class="temp-label">0 linhas</span>
+      </div>
+      <div class="table-wrap">
+        <table class="registros-tabela">
+          <thead id="tabela-head"></thead>
+          <tbody id="tabela-body">
+            <tr>
+              <td class="condition">Sem registos carregados.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      <p>Desenvolvido por <strong>Guilherme Fernandes</strong> &bull; Fonte dos dados: <strong>Imet</strong></p>
+    </footer>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="js/upload/script.js"></script>
+</body>
+</html>
