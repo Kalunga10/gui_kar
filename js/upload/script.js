@@ -24,13 +24,14 @@ const MAPA_COLUNAS = {
 };
 
 const STORAGE_CONEXAO_KEY = "imet_upload_conexao";
-const URL_UPLOAD_PADRAO = "https://estacaoka.onrender.com/meteo/go/importar-csv/";
 const URL_ESTACOES_PADRAO = "https://estacaoka.onrender.com/meteo/go/estacoes/";
+const URL_IMPORTAR_CSV_PADRAO = "https://estacaoka.onrender.com/meteo/go/importar-csv/";
 
 let registrosParseados = [];
 let cabecalhosOriginais = [];
 let conectado = false;
 let tokenSessao = "";
+let urlUploadAtiva = "";
 
 /* ==========================================================================
    2. Resolução de URLs e Autenticação
@@ -89,7 +90,6 @@ function validarConexaoObrigatoria(conn) {
 }
 
 function carregarConexaoSalva() {
-  const urlPadrao = sanearUrlHttp(resolverUrl("UPLOAD_URL", URL_UPLOAD_PADRAO)) || URL_UPLOAD_PADRAO;
   let salva = {};
   try {
     salva = JSON.parse(localStorage.getItem(STORAGE_CONEXAO_KEY) || "{}");
@@ -102,25 +102,24 @@ function carregarConexaoSalva() {
   const elLogin = document.getElementById("upload-login");
 
   if (elUrl) {
-    const urlSalva = sanearUrlHttp(salva.url);
-    if (urlSalva && !/\/api\/v1\/?$/i.test(new URL(urlSalva).pathname)) {
-      elUrl.value = urlSalva;
-    } else {
-      elUrl.value = urlPadrao;
-    }
+    const urlSalva = sanearUrlHttp(salva.urlLogin || salva.url);
+    elUrl.value = urlSalva || resolverUrl("ESTACOES_URL", URL_ESTACOES_PADRAO);
   }
 
   if (elChave && salva.chave) elChave.value = salva.chave;
   if (elLogin && salva.login) elLogin.value = salva.login;
 }
 
-function salvarConexao(conn) {
+function salvarConexao(conn, urlUploadDefinida = "") {
   try {
-    const urlLimpa = sanearUrlHttp(conn.url) || URL_UPLOAD_PADRAO;
-    localStorage.setItem(
-      STORAGE_CONEXAO_KEY,
-      JSON.stringify({ url: urlLimpa, chave: conn.chave, login: conn.login })
-    );
+    const urlLoginLimpa = sanearUrlHttp(conn.url) || URL_ESTACOES_PADRAO;
+    const payload = {
+      urlLogin: urlLoginLimpa,
+      url: urlUploadDefinida || urlLoginLimpa,
+      chave: conn.chave,
+      login: conn.login
+    };
+    localStorage.setItem(STORAGE_CONEXAO_KEY, JSON.stringify(payload));
   } catch {
     // ignora erro de armazenamento
   }
@@ -139,44 +138,51 @@ function montarHeadersAutenticacao(conn) {
   return headers;
 }
 
-function candidatasUrlEstacoes(uploadUrl, regiao) {
-  const urls = [];
-  const adicionar = (bruta) => {
-    const limpa = sanearUrlHttp(bruta);
-    if (!limpa) return;
-    const u = new URL(limpa);
-    if (regiao) u.searchParams.set("regiao", regiao);
-    const finalUrl = u.toString();
-    if (!urls.includes(finalUrl)) urls.push(finalUrl);
-  };
+function resolverUrlEstacoesLogin(urlInformada) {
+  const limpa = sanearUrlHttp(urlInformada) || URL_ESTACOES_PADRAO;
+  const parsed = new URL(limpa);
 
-  // Endpoint dedicado para buscar estações
-  adicionar(resolverUrl("ESTACOES_URL", URL_ESTACOES_PADRAO));
-
-  const baseUpload = sanearUrlHttp(uploadUrl) || URL_UPLOAD_PADRAO;
-  const parsed = new URL(baseUpload);
-  adicionar(`${parsed.origin}/meteo/go/estacoes/`);
-
-  const basePath = parsed.pathname
-    .replace(/\/(meteo\/go\/)?(upload|importar-csv|salvar|importar|csv)\/?$/i, "")
-    .replace(/\/+$/, "");
-
-  for (const rota of [
-    `${basePath}/meteo/go/estacoes/`,
-    `${basePath}/estacoes/`,
-    `${basePath}/meteo_go/estacoes/`
-  ]) {
-    const caminho = rota.replace(/\/{2,}/g, "/");
-    adicionar(`${parsed.origin}${caminho.startsWith("/") ? caminho : `/${caminho}`}`);
+  if (/\/estacoes\/?$/i.test(parsed.pathname)) {
+    return parsed.toString();
+  }
+  if (/\/importar-csv\/?$/i.test(parsed.pathname)) {
+    parsed.pathname = parsed.pathname.replace(/\/importar-csv\/?$/i, "/estacoes/");
+    return parsed.toString();
+  }
+  if (/\/api\/v\d+\/?$/i.test(parsed.pathname)) {
+    return URL_ESTACOES_PADRAO;
   }
 
-  return urls;
+  return parsed.toString();
 }
 
-function candidatasUrlToken(uploadUrl) {
-  const parsed = new URL(sanearUrlHttp(uploadUrl) || URL_UPLOAD_PADRAO);
+function resolverUrlImportarCsv(urlLogin, corpoResposta = {}) {
+  const doServidor = sanearUrlHttp(
+    corpoResposta?.importar_csv_url || corpoResposta?.upload_url || corpoResposta?.endpoint_upload
+  );
+  if (doServidor) return doServidor;
+
+  const configurada = sanearUrlHttp(resolverUrl("UPLOAD_URL", URL_IMPORTAR_CSV_PADRAO));
+  if (configurada && /\/importar-csv\/?$/i.test(new URL(configurada).pathname)) {
+    return configurada;
+  }
+
+  try {
+    const parsed = new URL(sanearUrlHttp(urlLogin) || URL_ESTACOES_PADRAO);
+    if (/\/estacoes\/?$/i.test(parsed.pathname)) {
+      parsed.pathname = parsed.pathname.replace(/\/estacoes\/?$/i, "/importar-csv/");
+      return parsed.toString();
+    }
+    return `${parsed.origin}/meteo/go/importar-csv/`;
+  } catch {
+    return URL_IMPORTAR_CSV_PADRAO;
+  }
+}
+
+function candidatasUrlToken(urlBase) {
+  const parsed = new URL(sanearUrlHttp(urlBase) || URL_ESTACOES_PADRAO);
   const raiz = parsed.origin;
-  const basePath = parsed.pathname.replace(/\/(meteo\/)?go\/(upload|importar-csv|salvar|importar|csv)\/?$/i, "");
+  const basePath = parsed.pathname.replace(/\/(meteo\/)?go\/(estacoes|importar-csv|upload|salvar)\/?$/i, "");
   const prefixo = basePath && basePath !== "/" ? basePath.replace(/\/+$/, "") : "";
   return [
     `${raiz}${prefixo}/token/`,
@@ -242,7 +248,14 @@ function atualizarBotaoEnvio() {
   const conexaoValida = !validarConexaoObrigatoria(conn);
   const btn = document.getElementById("btn-enviar-upload");
   if (btn) {
-    btn.disabled = !(conectado && conexaoValida && arquivo && estacao && registrosParseados.length > 0);
+    btn.disabled = !(
+      conectado &&
+      conexaoValida &&
+      urlUploadAtiva &&
+      arquivo &&
+      estacao &&
+      registrosParseados.length > 0
+    );
   }
 }
 
@@ -365,7 +378,7 @@ function parsearCsvMeteo(texto) {
 }
 
 /* ==========================================================================
-   5. Fluxo de Conexão, Estações e Upload
+   5. Fluxo de Conexão (API Principal -> Estações -> Seta URL Upload)
    ========================================================================== */
 async function conectarECarregarEstacoes() {
   const conn = obterConexao();
@@ -378,50 +391,38 @@ async function conectarECarregarEstacoes() {
 
   const btnConectar = document.getElementById("btn-conectar");
   const selectEstacao = document.getElementById("upload-estacao");
+  const elUrl = document.getElementById("upload-url");
   const regiao = document.getElementById("upload-regiao")?.value || "CO";
 
   if (btnConectar) btnConectar.disabled = true;
-  setEstadoConexao("A conectar...", false);
-  setStatus("A autenticar e a carregar estações...", "info");
+  urlUploadAtiva = "";
+  setEstadoConexao("A autenticar na API principal...", false);
+  setStatus("A validar credenciais e carregar estações...", "info");
 
   try {
     tokenSessao = "";
-    salvarConexao(conn);
 
-    let res = null;
-    let rotaUsada = "";
+    const urlEstacoes = new URL(resolverUrlEstacoesLogin(conn.url));
+    urlEstacoes.searchParams.set("regiao", regiao);
 
-    for (const candidata of candidatasUrlEstacoes(conn.url, regiao)) {
-      let tentativa = await fetch(candidata, {
-        headers: montarHeadersAutenticacao(conn)
-      });
+    let res = await fetch(urlEstacoes.toString(), {
+      headers: montarHeadersAutenticacao(conn)
+    });
 
-      if (tentativa.status === 401 || tentativa.status === 403) {
-        const obtido = await tentarObterToken(conn);
-        if (obtido) {
-          tentativa = await fetch(candidata, {
-            headers: montarHeadersAutenticacao(conn)
-          });
-        }
-      }
-
-      if (tentativa.status === 401 || tentativa.status === 403) {
-        throw new Error(`Falha de autenticação (HTTP ${tentativa.status}). Verifique Chave, Login e Senha.`);
-      }
-
-      if (tentativa.ok) {
-        res = tentativa;
-        rotaUsada = new URL(candidata).pathname;
-        break;
-      }
-
-      if (tentativa.status !== 404) {
-        throw new Error(`Servidor respondeu com HTTP ${tentativa.status} em ${new URL(candidata).pathname}.`);
+    if (res.status === 401 || res.status === 403) {
+      const obtido = await tentarObterToken(conn);
+      if (obtido) {
+        res = await fetch(urlEstacoes.toString(), {
+          headers: montarHeadersAutenticacao(conn)
+        });
       }
     }
 
-    if (!res) {
-      throw new Error("Nenhuma rota de estações encontrada (404). Confirme ESTACOES_URL no config.js ou no backend.");
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(`Falha de autenticação (HTTP ${res.status}). Verifique Chave, Login e Senha.`);
+    }
+    if (!res.ok) {
+      throw new Error(`API principal respondeu com HTTP ${res.status} em ${urlEstacoes.pathname}.`);
     }
 
     const json = await res.json().catch(() => ({}));
@@ -431,12 +432,17 @@ async function conectarECarregarEstacoes() {
         ? json
         : [];
 
+    // Login/conexão validado: agora define automaticamente a URL de importação de CSV
+    urlUploadAtiva = resolverUrlImportarCsv(urlEstacoes.toString(), json);
+    if (elUrl) elUrl.value = urlUploadAtiva;
+    salvarConexao({ ...conn, url: urlEstacoes.toString() }, urlUploadAtiva);
+
     if (!estacoes.length) {
       if (selectEstacao) {
         selectEstacao.innerHTML = `<option value="">Nenhuma estação encontrada</option>`;
       }
       setEstadoConexao(`Conectado (${conn.login}) — sem estações na região ${regiao}.`, true);
-      setStatus(`Conectado em ${rotaUsada}, mas não há estações para ${regiao}.`, "info");
+      setStatus(`Conectado. Destino de upload definido para ${urlUploadAtiva}.`, "info");
       return;
     }
 
@@ -451,8 +457,9 @@ async function conectarECarregarEstacoes() {
     }
 
     setEstadoConexao(`Conectado (${conn.login}) — ${estacoes.length} estações carregadas.`, true);
-    setStatus(`Conexão estabelecida (${rotaUsada}). Selecione a estação e o CSV.`, "ok");
+    setStatus(`Login OK. URL de upload definida para ${urlUploadAtiva}.`, "ok");
   } catch (err) {
+    urlUploadAtiva = "";
     setEstadoConexao("Desconectado — falha na conexão.", false);
     const detalhe =
       err instanceof TypeError
@@ -461,6 +468,7 @@ async function conectarECarregarEstacoes() {
     setStatus(`Erro ao conectar: ${detalhe}`, "erro");
   } finally {
     if (btnConectar) btnConectar.disabled = false;
+    atualizarBotaoEnvio();
   }
 }
 
@@ -507,8 +515,8 @@ async function aoSubmeterUpload(event) {
     setStatus(erroConn, "erro");
     return;
   }
-  if (!conectado) {
-    setStatus("Clique em Conectar antes de fazer o upload.", "erro");
+  if (!conectado || !urlUploadAtiva) {
+    setStatus("Clique em Conectar para autenticar e definir a URL de upload.", "erro");
     return;
   }
 
@@ -522,9 +530,8 @@ async function aoSubmeterUpload(event) {
     return;
   }
 
-  salvarConexao(conn);
+  const destinoUpload = sanearUrlHttp(urlUploadAtiva) || URL_IMPORTAR_CSV_PADRAO;
   const headers = montarHeadersAutenticacao(conn);
-  const urlUpload = sanearUrlHttp(conn.url) || URL_UPLOAD_PADRAO;
 
   const btn = document.getElementById("btn-enviar-upload");
   if (btn) btn.disabled = true;
@@ -533,7 +540,7 @@ async function aoSubmeterUpload(event) {
   try {
     let response;
     if (modo === "json") {
-      response = await fetch(urlUpload, {
+      response = await fetch(destinoUpload, {
         method: "POST",
         headers: {
           ...headers,
@@ -555,7 +562,7 @@ async function aoSubmeterUpload(event) {
       formData.append("senha", conn.senha);
       formData.append("arquivo", arquivo);
 
-      response = await fetch(urlUpload, {
+      response = await fetch(destinoUpload, {
         method: "POST",
         headers,
         body: formData
@@ -580,10 +587,11 @@ function limparFormulario() {
   const form = document.getElementById("upload-form");
   form?.reset();
   tokenSessao = "";
+  urlUploadAtiva = "";
   registrosParseados = [];
   cabecalhosOriginais = [];
   const elUrl = document.getElementById("upload-url");
-  if (elUrl) elUrl.value = URL_UPLOAD_PADRAO;
+  if (elUrl) elUrl.value = URL_ESTACOES_PADRAO;
   const resumo = document.getElementById("resumo-arquivo");
   const selectEstacao = document.getElementById("upload-estacao");
   if (resumo) resumo.textContent = "Nenhum ficheiro selecionado.";
@@ -610,6 +618,7 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
 ["upload-url", "upload-chave", "upload-login", "upload-senha"].forEach((id) => {
   document.getElementById(id)?.addEventListener("input", () => {
     tokenSessao = "";
+    urlUploadAtiva = "";
     setEstadoConexao("Credenciais alteradas — clique em Conectar novamente.", false);
   });
 });
