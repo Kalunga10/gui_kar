@@ -1,0 +1,497 @@
+// =========================================================
+// DADOS LOCAIS DE FALLBACK (OFFLINE / ERRO DE API)
+// =========================================================
+const CATALOGO_LOCAL = {
+  "centro-oeste": {
+    "ESTAÇÃO KA": {
+      "2026-12-30": {
+        dayName: "QUARTA-FEIRA",
+        date: "30/12/2026",
+        time: "14:15",
+        city: "ESTAÇÃO KA",
+        tempMedia: 26.0,
+        condition: "Parcialmente nublado",
+        icon: "partly-cloudy",
+        tempMin: 22.0,
+        tempMax: 30.0,
+        umidInst: 76,
+        umidMax: 88,
+        umidMin: 55,
+        chuvaMm: 0.0,
+        windSpeed: "14 km/h",
+        windDir: "DE SO",
+        windDeg: 225,
+        raw: {
+          codigo: "A001",
+          estacao: "ESTAÇÃO KA",
+          data_brt: "30/12/2026",
+          hora_brt: "14:15",
+          temp_inst_c: "26.0",
+          temp_max_c: "30.0",
+          temp_min_c: "22.0",
+          umid_inst_pct: "76",
+          umid_max_pct: "88",
+          umid_min_pct: "55",
+          pto_orvalho_inst_c: "21.0",
+          pto_orvalho_max_c: "22.5",
+          pto_orvalho_min_c: "19.0",
+          pressao_inst_hpa: "1012.4",
+          pressao_max_hpa: "1014.0",
+          pressao_min_hpa: "1010.8",
+          vento_vel_ms: "3.9",
+          vento_dir_graus: "225",
+          vento_raj_ms: "6.2",
+          radiacao_kj_m2: "1840.5",
+          chuva_mm: "0.0"
+        },
+        forecast: [
+          { day: "QUINTA", icon: "sunny", tempMedia: 28.4, urMedia: 68, chuvaMedia: 0.0 },
+          { day: "SEXTA", icon: "cloudy", tempMedia: 26.1, urMedia: 74, chuvaMedia: 1.2 },
+          { day: "SÁBADO", icon: "heavy-rain", tempMedia: 23.5, urMedia: 86, chuvaMedia: 8.5 },
+          { day: "DOMINGO", icon: "storm", tempMedia: 22.8, urMedia: 90, chuvaMedia: 12.0 },
+          { day: "SEGUNDA", icon: "rain", tempMedia: 24.2, urMedia: 82, chuvaMedia: 3.4 },
+          { day: "TERÇA", icon: "partly-rain", tempMedia: 25.6, urMedia: 78, chuvaMedia: 1.8 }
+        ]
+      }
+    }
+  }
+};
+
+const ICONS = {
+  "partly-cloudy": `
+    <svg viewBox="0 0 120 90">
+      <circle cx="44" cy="40" r="20"/>
+      <g fill="currentColor">
+        <polygon points="44,8 40,16 48,16"/>
+        <polygon points="20,18 26,23 22,28"/>
+        <polygon points="10,40 18,36 18,44"/>
+        <polygon points="20,62 22,52 28,57"/>
+        <polygon points="68,18 60,22 65,28"/>
+      </g>
+      <path d="M48 76h46c10 0 18-8 18-18 0-9-7-17-16-18-3-12-14-21-27-21-15 0-27 12-27 27-8 2-14 9-14 17 0 10 8 13 20 13z"/>
+    </svg>`,
+  sunny: `
+    <svg viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="14"/>
+      <g fill="currentColor">
+        <rect x="30" y="6" width="4" height="8" rx="2"/>
+        <rect x="30" y="50" width="4" height="8" rx="2"/>
+        <rect x="6" y="30" width="8" height="4" rx="2"/>
+        <rect x="50" y="30" width="8" height="4" rx="2"/>
+        <rect x="13" y="13" width="4" height="8" rx="2" transform="rotate(-45 15 17)"/>
+        <rect x="47" y="43" width="4" height="8" rx="2" transform="rotate(-45 49 47)"/>
+        <rect x="45" y="13" width="4" height="8" rx="2" transform="rotate(45 47 17)"/>
+        <rect x="11" y="43" width="4" height="8" rx="2" transform="rotate(45 13 47)"/>
+      </g>
+    </svg>`,
+  cloudy: `
+    <svg viewBox="0 0 64 48">
+      <path d="M16 38h32c6 0 11-5 11-11s-4-10-10-11c-2-7-8-12-16-12-9 0-16 7-16 16-5 1-9 5-9 10 0 5 4 8 8 8z"/>
+    </svg>`,
+  rain: `
+    <svg viewBox="0 0 64 56">
+      <path d="M16 34h32c6 0 11-5 11-11s-4-10-10-11c-2-7-8-12-16-12-9 0-16 7-16 16-5 1-9 5-9 10 0 5 4 8 8 8z"/>
+      <circle cx="24" cy="42" r="2.2"/><circle cx="32" cy="42" r="2.2"/><circle cx="40" cy="42" r="2.2"/>
+      <circle cx="28" cy="49" r="2.2"/><circle cx="36" cy="49" r="2.2"/>
+    </svg>`,
+  "partly-rain": `
+    <svg viewBox="0 0 64 56">
+      <circle cx="22" cy="20" r="10"/>
+      <path d="M22 36h26c6 0 10-4 10-10s-4-9-9-10c-2-6-7-10-14-10-7 0-13 6-13 13-4 1-8 4-8 9 0 5 4 8 8 8z"/>
+      <circle cx="28" cy="44" r="2.2"/><circle cx="36" cy="44" r="2.2"/><circle cx="44" cy="44" r="2.2"/>
+    </svg>`,
+  "heavy-rain": `
+    <svg viewBox="0 0 64 56">
+      <path d="M16 34h32c6 0 11-5 11-11s-4-10-10-11c-2-7-8-12-16-12-9 0-16 7-16 16-5 1-9 5-9 10 0 5 4 8 8 8z"/>
+      <path d="M22 40l-4 10M30 40l-4 10M38 40l-4 10M46 40l-4 10" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>`,
+  storm: `
+    <svg viewBox="0 0 64 56">
+      <path d="M16 34h32c6 0 11-5 11-11s-4-10-10-11c-2-7-8-12-16-12-9 0-16 7-16 16-5 1-9 5-9 10 0 5 4 8 8 8z"/>
+      <polygon points="34,34 25,46 31,46 28,56 41,42 34,42"/>
+    </svg>`
+};
+
+let requisicaoAtualId = 0;
+let ultimoRegistroModal = null;
+
+function resolverUrl(chave, caminhoPadrao) {
+  return typeof window.imetResolverUrl === "function"
+    ? window.imetResolverUrl(chave, caminhoPadrao)
+    : "";
+}
+
+function normalizarRegiaoApi(regiao) {
+  const mapa = {
+    "centro-oeste": "CO",
+    co: "CO",
+    sudeste: "SE",
+    se: "SE",
+    sul: "S",
+    s: "S",
+    nordeste: "NE",
+    ne: "NE",
+    norte: "N",
+    n: "N"
+  };
+  const chave = (regiao || "").trim().toLowerCase();
+  return mapa[chave] || (regiao || "").trim().toUpperCase();
+}
+
+function isoParaDataBrt(isoDate) {
+  if (!isoDate) return "";
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(isoDate)) return isoDate;
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate;
+}
+
+function num(valor) {
+  if (valor === null || valor === undefined || valor === "") return null;
+  const n = Number(String(valor).replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
+function media(valores) {
+  const validos = valores.filter((v) => v !== null);
+  if (!validos.length) return null;
+  return validos.reduce((acc, v) => acc + v, 0) / validos.length;
+}
+
+function fmt(valor, casas = 1, sufixo = "") {
+  if (valor === null || valor === undefined || Number.isNaN(valor)) return "--";
+  return `${Number(valor).toFixed(casas).replace(".", ",")}${sufixo}`;
+}
+
+function grausParaDirecaoPt(deg) {
+  if (deg === null) return "DE SO";
+  const dirs = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
+  const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+  return `DE ${dirs[idx]}`;
+}
+
+function diaSemanaPt(dataBrt) {
+  const m = (dataBrt || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return "QUARTA-FEIRA";
+  const data = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  const nomes = [
+    "DOMINGO",
+    "SEGUNDA-FEIRA",
+    "TERÇA-FEIRA",
+    "QUARTA-FEIRA",
+    "QUINTA-FEIRA",
+    "SEXTA-FEIRA",
+    "SÁBADO"
+  ];
+  return nomes[data.getDay()] || "QUARTA-FEIRA";
+}
+
+function escolherIcone(chuva, rajada, temp) {
+  if (chuva >= 5 && rajada >= 12) return "storm";
+  if (chuva >= 2) return "heavy-rain";
+  if (chuva > 0) return "rain";
+  if (temp >= 30) return "sunny";
+  return "partly-cloudy";
+}
+
+function condicaoPt(chuva) {
+  if (chuva >= 5) return "Chuva forte";
+  if (chuva >= 2) return "Chuva moderada";
+  if (chuva > 0) return "Chuva leve";
+  return "Parcialmente nublado";
+}
+
+function obterFiltrosSelecionados() {
+  return {
+    regiao: document.getElementById("select-regiao")?.value ?? "",
+    estacao: document.getElementById("select-estacao")?.value ?? "ESTAÇÃO KA",
+    data: document.getElementById("select-data")?.value ?? ""
+  };
+}
+
+function buscarDadoLocal(filtros) {
+  const base =
+    CATALOGO_LOCAL[filtros.regiao]?.[filtros.estacao]?.[filtros.data] ||
+    CATALOGO_LOCAL["centro-oeste"]["ESTAÇÃO KA"]["2026-12-30"];
+  const dataBrt = isoParaDataBrt(filtros.data) || base.date;
+
+  return {
+    ...base,
+    city: filtros.estacao || base.city,
+    date: dataBrt,
+    dayName: diaSemanaPt(dataBrt)
+  };
+}
+
+function mapearDadosDaAPI(json, filtros) {
+  const fallback = buscarDadoLocal(filtros);
+  const registros = Array.isArray(json?.registros) ? json.registros : [];
+  if (!registros.length) return fallback;
+
+  const atual = registros[0];
+  const temps = registros.map((r) => num(r.temp_inst_c));
+  const tempMins = registros.map((r) => num(r.temp_min_c)).filter((v) => v !== null);
+  const tempMaxs = registros.map((r) => num(r.temp_max_c)).filter((v) => v !== null);
+  const umids = registros.map((r) => num(r.umid_inst_pct));
+  const umidMins = registros.map((r) => num(r.umid_min_pct)).filter((v) => v !== null);
+  const umidMaxs = registros.map((r) => num(r.umid_max_pct)).filter((v) => v !== null);
+  const chuvas = registros.map((r) => num(r.chuva_mm)).filter((v) => v !== null);
+
+  const tempMediaDia = media(temps) ?? num(atual.temp_inst_c) ?? fallback.tempMedia;
+  const tempMin = tempMins.length ? Math.min(...tempMins) : (num(atual.temp_min_c) ?? fallback.tempMin);
+  const tempMax = tempMaxs.length ? Math.max(...tempMaxs) : (num(atual.temp_max_c) ?? fallback.tempMax);
+  const umidInst = num(atual.umid_inst_pct) ?? fallback.umidInst;
+  const umidMin = umidMins.length ? Math.min(...umidMins) : (num(atual.umid_min_pct) ?? fallback.umidMin);
+  const umidMax = umidMaxs.length ? Math.max(...umidMaxs) : (num(atual.umid_max_pct) ?? fallback.umidMax);
+  const chuvaDia = chuvas.length ? chuvas.reduce((a, b) => a + b, 0) : (num(atual.chuva_mm) ?? 0);
+
+  const velMs = num(atual.vento_vel_ms);
+  const dirDeg = num(atual.vento_dir_graus) ?? fallback.windDeg;
+  const dataBrt = atual.data_brt || isoParaDataBrt(filtros.data) || fallback.date;
+
+  // Cards abaixo: agrupa por data e calcula média de temp, UR e chuva
+  const porData = new Map();
+  for (const r of registros) {
+    const chave = r.data_brt || dataBrt;
+    if (!porData.has(chave)) porData.set(chave, []);
+    porData.get(chave).push(r);
+  }
+
+  const forecast = Array.from(porData.entries())
+    .slice(0, 7)
+    .map(([dt, itens]) => {
+      const tMed = media(itens.map((x) => num(x.temp_inst_c)));
+      const uMed = media(itens.map((x) => num(x.umid_inst_pct)));
+      const cMed = media(itens.map((x) => num(x.chuva_mm)));
+      return {
+        day: `${diaSemanaPt(dt).split("-")[0]} (${dt.slice(0, 5)})`,
+        icon: escolherIcone(cMed ?? 0, 0, tMed ?? 25),
+        tempMedia: tMed,
+        urMedia: uMed,
+        chuvaMedia: cMed
+      };
+    });
+
+  return {
+    dayName: diaSemanaPt(dataBrt),
+    date: dataBrt,
+    time: atual.hora_brt || fallback.time,
+    city: atual.estacao && atual.estacao !== "-"
+      ? `${atual.codigo} - ${atual.estacao}`
+      : (atual.codigo || filtros.estacao),
+    tempMedia: tempMediaDia,
+    condition: condicaoPt(chuvaDia),
+    icon: escolherIcone(num(atual.chuva_mm) ?? 0, num(atual.vento_raj_ms) ?? 0, tempMediaDia),
+    tempMin,
+    tempMax,
+    umidInst,
+    umidMax,
+    umidMin,
+    chuvaMm: chuvaDia,
+    windSpeed: velMs !== null ? `${Math.round(velMs * 3.6)} km/h` : fallback.windSpeed,
+    windDir: grausParaDirecaoPt(dirDeg),
+    windDeg: dirDeg,
+    raw: atual,
+    forecast: forecast.length ? forecast : fallback.forecast
+  };
+}
+
+function montarUrlComFiltros(baseUrl, filtros) {
+  const url = new URL(baseUrl);
+  const regiaoApi = normalizarRegiaoApi(filtros.regiao);
+  const dataBrt = isoParaDataBrt(filtros.data);
+
+  if (regiaoApi) url.searchParams.set("regiao", regiaoApi);
+  if (filtros.estacao) url.searchParams.set("codigo", filtros.estacao);
+  if (dataBrt) url.searchParams.set("data_brt", dataBrt);
+  url.searchParams.set("limite", "200");
+  return url.toString();
+}
+
+function renderizar(dados) {
+  ultimoRegistroModal = dados.raw || dados;
+
+  document.getElementById("day-name").textContent = dados.dayName;
+  document.getElementById("date-text").textContent = dados.date;
+  document.getElementById("time-text").textContent = dados.time;
+  document.getElementById("city-name").textContent = dados.city;
+  document.getElementById("temperature").textContent = fmt(dados.tempMedia, 1, "°C");
+  document.getElementById("condition").textContent = dados.condition;
+  document.getElementById("hero-icon").innerHTML = ICONS[dados.icon] || ICONS["partly-cloudy"];
+
+  document.getElementById("temp-min").textContent = fmt(dados.tempMin, 1, "°C");
+  document.getElementById("temp-max").textContent = fmt(dados.tempMax, 1, "°C");
+  document.getElementById("umid-inst").textContent = fmt(dados.umidInst, 0, "%");
+  document.getElementById("umid-max").textContent = fmt(dados.umidMax, 0, "%");
+  document.getElementById("umid-min").textContent = fmt(dados.umidMin, 0, "%");
+  document.getElementById("chuva-mm").textContent = fmt(dados.chuvaMm, 1, " mm");
+
+  document.getElementById("wind-speed").textContent = dados.windSpeed;
+  document.getElementById("wind-dir").textContent = dados.windDir;
+  document.getElementById("wind-needle").style.transform = `rotate(${dados.windDeg}deg)`;
+
+  const list = document.getElementById("forecast-list");
+  list.innerHTML = dados.forecast
+    .map(
+      (item) => `
+      <article class="card forecast-row">
+        <div class="forecast-day">${item.day}</div>
+        <div class="forecast-icon">${ICONS[item.icon] || ICONS["cloudy"]}</div>
+        <div class="forecast-stats">
+          <span>Média: <strong>${fmt(item.tempMedia, 1, "°C")}</strong></span>
+          <span>UR méd.: <strong>${fmt(item.urMedia, 0, "%")}</strong></span>
+          <span>Chuva méd.: <strong>${fmt(item.chuvaMedia, 1, " mm")}</strong></span>
+        </div>
+      </article>`
+    )
+    .join("");
+}
+
+function abrirModalDetalhes() {
+  const modal = document.getElementById("modal-detalhes");
+  const body = document.getElementById("modal-body");
+  if (!modal || !body || !ultimoRegistroModal) return;
+
+  const r = ultimoRegistroModal;
+  const campos = [
+    ["Código WMO", r.codigo],
+    ["Estação", r.estacao],
+    ["Data (BRT)", r.data_brt],
+    ["Hora (BRT)", r.hora_brt],
+    ["Data (UTC)", r.data_utc],
+    ["Hora (UTC)", r.hora_utc],
+    ["Temp. Inst. (°C)", r.temp_inst_c],
+    ["Temp. Máx. (°C)", r.temp_max_c],
+    ["Temp. Mín. (°C)", r.temp_min_c],
+    ["Umid. Inst. (%)", r.umid_inst_pct],
+    ["Umid. Máx. (%)", r.umid_max_pct],
+    ["Umid. Mín. (%)", r.umid_min_pct],
+    ["Pto. Orvalho Inst. (°C)", r.pto_orvalho_inst_c],
+    ["Pto. Orvalho Máx. (°C)", r.pto_orvalho_max_c],
+    ["Pto. Orvalho Mín. (°C)", r.pto_orvalho_min_c],
+    ["Pressão Inst. (hPa)", r.pressao_inst_hpa],
+    ["Pressão Máx. (hPa)", r.pressao_max_hpa],
+    ["Pressão Mín. (hPa)", r.pressao_min_hpa],
+    ["Vento Vel. (m/s)", r.vento_vel_ms],
+    ["Vento Dir. (°)", r.vento_dir_graus],
+    ["Vento Raj. (m/s)", r.vento_raj_ms],
+    ["Radiação (kJ/m²)", r.radiacao_kj_m2],
+    ["Chuva (mm)", r.chuva_mm]
+  ];
+
+  body.innerHTML = campos
+    .map(
+      ([label, valor]) => `
+      <div class="modal-item">
+        <span class="modal-label">${label}</span>
+        <strong class="modal-value">${valor !== null && valor !== undefined && valor !== "" ? valor : "--"}</strong>
+      </div>`
+    )
+    .join("");
+
+  modal.removeAttribute("hidden");
+  modal.setAttribute("aria-hidden", "false");
+}
+
+function fecharModalDetalhes() {
+  const modal = document.getElementById("modal-detalhes");
+  if (!modal) return;
+  modal.setAttribute("hidden", "");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+async function sincronizarEstacoesPorRegiao(regiao) {
+  const selectEstacao = document.getElementById("select-estacao");
+  const estacoesUrl = resolverUrl("ESTACOES_URL", "/meteo/go/estacoes/");
+  if (!selectEstacao || !estacoesUrl) return;
+
+  try {
+    const url = new URL(estacoesUrl);
+    const regiaoApi = normalizarRegiaoApi(regiao);
+    if (regiaoApi) url.searchParams.set("regiao", regiaoApi);
+
+    const response = await fetch(url.toString());
+    if (!response.ok) return;
+    const json = await response.json();
+    const estacoes = Array.isArray(json?.estacoes) ? json.estacoes : [];
+    if (!estacoes.length) return;
+
+    const valorAtual = selectEstacao.value;
+    selectEstacao.innerHTML = estacoes
+      .map((e) => `<option value="${e.codigo_wmo}">${e.codigo_wmo} - ${e.estacao}</option>`)
+      .join("");
+
+    if (estacoes.some((e) => e.codigo_wmo === valorAtual)) {
+      selectEstacao.value = valorAtual;
+    }
+  } catch (err) {
+    console.warn("Não foi possível carregar estações da API:", err);
+  }
+}
+
+async function carregarClima() {
+  const idRequisicao = ++requisicaoAtualId;
+  const filtros = obterFiltrosSelecionados();
+  const apiUrl = resolverUrl("CLIMA_URL", "/meteo/go/");
+
+  if (!apiUrl) {
+    renderizar(buscarDadoLocal(filtros));
+    return;
+  }
+
+  try {
+    const token = localStorage.getItem("auth_token");
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const endpoint = montarUrlComFiltros(apiUrl, filtros);
+    const response = await fetch(endpoint, { headers });
+    if (!response.ok) throw new Error(`Erro HTTP: ${response.status}`);
+    const json = await response.json();
+
+    if (idRequisicao !== requisicaoAtualId) return;
+    renderizar(mapearDadosDaAPI(json, filtros));
+  } catch (err) {
+    console.error("Falha ao conectar na API, usando dados locais:", err);
+    if (idRequisicao !== requisicaoAtualId) return;
+    renderizar(buscarDadoLocal(filtros));
+  }
+}
+
+// Tema escuro/claro sincronizado com a página mãe
+const themeToggle = document.getElementById("theme-toggle");
+if (themeToggle) {
+  themeToggle.addEventListener("click", () => {
+    document.body.classList.toggle("theme-dark");
+    document.body.classList.toggle("theme-light");
+    if (window.parent && window.parent !== window) {
+      window.parent.document.body.classList.toggle("theme-dark");
+      window.parent.document.body.classList.toggle("theme-light");
+    }
+  });
+}
+
+// Eventos do modal
+document.getElementById("btn-abrir-modal")?.addEventListener("click", abrirModalDetalhes);
+document.getElementById("btn-fechar-modal")?.addEventListener("click", fecharModalDetalhes);
+document.getElementById("modal-detalhes")?.addEventListener("click", (e) => {
+  if (e.target.id === "modal-detalhes") fecharModalDetalhes();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") fecharModalDetalhes();
+});
+
+// Eventos dos filtros
+const selectRegiao = document.getElementById("select-regiao");
+if (selectRegiao) {
+  selectRegiao.addEventListener("change", async () => {
+    await sincronizarEstacoesPorRegiao(selectRegiao.value);
+    carregarClima();
+  });
+}
+
+["select-estacao", "select-data"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", carregarClima);
+});
+
+(async function init() {
+  await sincronizarEstacoesPorRegiao(obterFiltrosSelecionados().regiao);
+  carregarClima();
+})();

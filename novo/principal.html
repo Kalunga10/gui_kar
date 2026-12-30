@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Principal - Estação KA</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="theme-dark page-body">
+  <!-- Barra de filtros: Região, Estação e Data -->
+  <section class="filters-bar" aria-label="Filtros da estação">
+    <div class="filter-group">
+      <label for="select-regiao">Região</label>
+      <select id="select-regiao">
+        <option value="">Todas as regiões</option>
+        <option value="centro-oeste" selected>Centro-Oeste</option>
+        <option value="sudeste">Sudeste</option>
+        <option value="sul">Sul</option>
+        <option value="nordeste">Nordeste</option>
+        <option value="norte">Norte</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="select-estacao">Estação</label>
+      <select id="select-estacao">
+        <option value="ESTAÇÃO KA" selected>Estação KA</option>
+        <option value="ESTAÇÃO KB">Estação KB</option>
+        <option value="ESTAÇÃO KC">Estação KC</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="select-data">Data</label>
+      <input type="date" id="select-data" value="2026-12-30" />
+    </div>
+  </section>
+
+  <main class="weather-widget">
+    <!-- Card Principal -->
+    <section id="hoje" class="card main-card">
+      <header class="card-header">
+        <h1 id="day-name">QUARTA-FEIRA</h1>
+        <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
+          ◐
+        </button>
+      </header>
+
+      <div class="divider"></div>
+
+      <div class="meta-row">
+        <span id="date-text">30/12/2026</span>
+        <span id="time-text">14:15</span>
+      </div>
+
+      <div class="hero-row">
+        <div class="hero-info">
+          <div id="city-name" class="city">ESTAÇÃO KA</div>
+          <div class="temp-label">Média de Temp. Inst. do dia</div>
+          <div id="temperature" class="temp">26°C</div>
+          <div id="condition" class="condition">Parcialmente nublado</div>
+        </div>
+        <div id="hero-icon" class="hero-icon"></div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Métricas do Card Principal -->
+      <div class="metrics-grid">
+        <div class="metric-col">
+          <div class="metric-item">
+            <span class="metric-symbol">↓</span>
+            <span><small>Mín:</small> <strong id="temp-min">22°C</strong></span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-symbol">↑</span>
+            <span><small>Máx:</small> <strong id="temp-max">30°C</strong></span>
+          </div>
+        </div>
+
+        <div class="metric-col">
+          <div class="metric-item">
+            <span class="metric-symbol">💧</span>
+            <span><small>UR Inst:</small> <strong id="umid-inst">76%</strong></span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-symbol">↑</span>
+            <span><small>UR Máx:</small> <strong id="umid-max">88%</strong></span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-symbol">↓</span>
+            <span><small>UR Mín:</small> <strong id="umid-min">55%</strong></span>
+          </div>
+        </div>
+
+        <div class="metric-col">
+          <div class="metric-item">
+            <span class="metric-symbol">🌧</span>
+            <span><small>Chuva:</small> <strong id="chuva-mm">0,0 mm</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="bottom-row">
+        <div class="wind-box">
+          <div class="compass" aria-hidden="true">
+            <span class="c-dir c-n">N</span>
+            <span class="c-dir c-s">S</span>
+            <span class="c-dir c-w">O</span>
+            <span class="c-dir c-e">L</span>
+            <div class="compass-ring">
+              <div id="wind-needle" class="compass-needle"></div>
+            </div>
+          </div>
+          <div class="wind-info">
+            <div id="wind-speed" class="wind-speed">14 km/h</div>
+            <div id="wind-dir" class="wind-dir">DE SO</div>
+          </div>
+        </div>
+
+        <button id="btn-abrir-modal" type="button" class="details-btn">
+          Ver todos os dados
+        </button>
+      </div>
+    </section>
+
+    <!-- Cards abaixo: apenas Temp. média, UR média e Chuva média -->
+    <section id="forecast-list" class="forecast-list"></section>
+  </main>
+
+  <!-- Modal com todos os dados -->
+  <div id="modal-detalhes" class="modal-overlay" hidden aria-hidden="true">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      <div class="modal-header">
+        <h2 id="modal-titulo">Todos os dados do registro</h2>
+        <button id="btn-fechar-modal" type="button" class="icon-btn" aria-label="Fechar modal">✕</button>
+      </div>
+      <div class="divider"></div>
+      <div id="modal-body" class="modal-grid"></div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/principal/script.js"></script>
+</body>
+</html>
