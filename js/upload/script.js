@@ -224,6 +224,18 @@ async function tentarObterToken(conn) {
   return "";
 }
 
+function anexarCodigoNaUrl(urlBase, codigo) {
+  try {
+    const parsed = new URL(urlBase);
+    parsed.searchParams.set("codigo", codigo);
+    parsed.searchParams.set("codigo_wmo", codigo);
+    return parsed.toString();
+  } catch {
+    const sep = urlBase.includes("?") ? "&" : "?";
+    return `${urlBase}${sep}codigo=${encodeURIComponent(codigo)}&codigo_wmo=${encodeURIComponent(codigo)}`;
+  }
+}
+
 /* ==========================================================================
    3. Interface, Estado e Tabela de Pré-visualização
    ========================================================================== */
@@ -304,7 +316,7 @@ function renderizarTabela(headers, registros) {
       chaves.forEach((k) => {
         const td = document.createElement("td");
         const v = reg[k];
-        td.textContent = v === null || v === undefined || v === "" ? "---" : String(v);
+        td.textContent = v === null || v === undefined || String(v).trim() === "" ? "-" : String(v);
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
@@ -352,9 +364,9 @@ function parsearLinhaCsv(linha, separador) {
 }
 
 function normalizarNumero(valor) {
-  if (valor === undefined || valor === null) return null;
+  if (valor === undefined || valor === null) return "-";
   const limpo = String(valor).trim().replace(",", ".");
-  if (limpo === "") return null;
+  if (limpo === "" || limpo === "-") return "-";
   const num = Number(limpo);
   return Number.isFinite(num) ? num : limpo;
 }
@@ -380,9 +392,9 @@ function parsearCsvMeteo(texto) {
 
     const item = {};
     chavesApi.forEach((chave, idx) => {
-      const rawVal = valores[idx] ?? "";
+      const rawVal = (valores[idx] ?? "").trim();
       if (chave === "data_brt" || chave === "hora_utc") {
-        item[chave] = rawVal;
+        item[chave] = rawVal || "-";
       } else {
         item[chave] = normalizarNumero(rawVal);
       }
@@ -476,12 +488,12 @@ async function conectarECarregarEstacoes() {
       if (!codigo) return;
       const normalizada = {
         codigo_wmo: codigo,
-        estacao: String(e.estacao ?? e.nome ?? codigo).trim(),
-        uf: String(e.uf ?? "").trim().toUpperCase(),
-        regiao: String(e.regiao ?? regiao).trim().toUpperCase(),
-        latitude: e.latitude ?? null,
-        longitude: e.longitude ?? null,
-        altitude: e.altitude ?? null
+        estacao: String(e.estacao ?? e.nome ?? codigo).trim() || "-",
+        uf: String(e.uf ?? "").trim().toUpperCase() || "-",
+        regiao: String(e.regiao ?? regiao).trim().toUpperCase() || "-",
+        latitude: e.latitude ?? "-",
+        longitude: e.longitude ?? "-",
+        altitude: e.altitude ?? "-"
       };
       estacoesPorCodigo.set(codigo, normalizada);
 
@@ -518,15 +530,13 @@ async function aoSelecionarEstacao() {
     return;
   }
 
-  // Usa cache local imediatamente
   estacaoSelecionada = estacoesPorCodigo.get(codigo) || {
     codigo_wmo: codigo,
     estacao: codigo,
-    uf: "",
-    regiao: document.getElementById("upload-regiao")?.value || ""
+    uf: "-",
+    regiao: document.getElementById("upload-regiao")?.value || "-"
   };
 
-  // Busca dados atualizados da estação na API para garantir consistência no cadastro
   if (urlEstacoesAtiva) {
     try {
       const conn = obterConexao();
@@ -548,12 +558,12 @@ async function aoSelecionarEstacao() {
         if (encontrada) {
           estacaoSelecionada = {
             codigo_wmo: String(encontrada.codigo_wmo ?? encontrada.codigo ?? codigo).trim().toUpperCase(),
-            estacao: String(encontrada.estacao ?? encontrada.nome ?? codigo).trim(),
-            uf: String(encontrada.uf ?? "").trim().toUpperCase(),
-            regiao: String(encontrada.regiao ?? estacaoSelecionada.regiao).trim().toUpperCase(),
-            latitude: encontrada.latitude ?? null,
-            longitude: encontrada.longitude ?? null,
-            altitude: encontrada.altitude ?? null
+            estacao: String(encontrada.estacao ?? encontrada.nome ?? codigo).trim() || "-",
+            uf: String(encontrada.uf ?? "").trim().toUpperCase() || "-",
+            regiao: String(encontrada.regiao ?? estacaoSelecionada.regiao).trim().toUpperCase() || "-",
+            latitude: encontrada.latitude ?? "-",
+            longitude: encontrada.longitude ?? "-",
+            altitude: encontrada.altitude ?? "-"
           };
           estacoesPorCodigo.set(codigo, estacaoSelecionada);
         }
@@ -563,7 +573,7 @@ async function aoSelecionarEstacao() {
     }
   }
 
-  const infoUf = estacaoSelecionada.uf ? ` (${estacaoSelecionada.uf})` : "";
+  const infoUf = estacaoSelecionada.uf && estacaoSelecionada.uf !== "-" ? ` (${estacaoSelecionada.uf})` : "";
   setStatus(
     `Estação selecionada: ${estacaoSelecionada.codigo_wmo} - ${estacaoSelecionada.estacao}${infoUf}. Destino: ${urlUploadAtiva}.`,
     "ok"
@@ -620,7 +630,7 @@ async function aoSubmeterUpload(event) {
   }
 
   const codigo = (document.getElementById("upload-estacao")?.value || "").trim().toUpperCase();
-  const regiaoForm = document.getElementById("upload-regiao")?.value || "";
+  const regiaoForm = document.getElementById("upload-regiao")?.value || "-";
   const modo = document.getElementById("upload-modo")?.value || "multipart";
   const arquivo = document.getElementById("upload-arquivo")?.files?.[0];
 
@@ -632,11 +642,12 @@ async function aoSubmeterUpload(event) {
   const meta = estacaoSelecionada || estacoesPorCodigo.get(codigo) || {
     codigo_wmo: codigo,
     estacao: codigo,
-    uf: "",
+    uf: "-",
     regiao: regiaoForm
   };
 
   const destinoUpload = sanearUrlHttp(urlUploadAtiva) || URL_IMPORTAR_CSV_PADRAO;
+  const destinoComCodigo = anexarCodigoNaUrl(destinoUpload, meta.codigo_wmo);
   const headers = montarHeadersAutenticacao(conn);
 
   const btn = document.getElementById("btn-enviar-upload");
@@ -646,31 +657,31 @@ async function aoSubmeterUpload(event) {
   try {
     let response;
     if (modo === "json") {
-      response = await fetch(destinoUpload, {
+      response = await fetch(destinoComCodigo, {
         method: "POST",
         headers: {
           ...headers,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          regiao: meta.regiao || regiaoForm,
-          uf: meta.uf || "",
+          regiao: meta.regiao || regiaoForm || "-",
+          uf: meta.uf || "-",
           codigo: meta.codigo_wmo,
           codigo_wmo: meta.codigo_wmo,
-          estacao: meta.estacao || "",
+          estacao: meta.estacao || "-",
           registros: registrosParseados
         })
       });
     } else {
       const formData = new FormData();
-      formData.append("regiao", meta.regiao || regiaoForm);
-      formData.append("uf", meta.uf || "");
+      formData.append("regiao", meta.regiao || regiaoForm || "-");
+      formData.append("uf", meta.uf || "-");
       formData.append("codigo", meta.codigo_wmo);
       formData.append("codigo_wmo", meta.codigo_wmo);
-      formData.append("estacao", meta.estacao || "");
+      formData.append("estacao", meta.estacao || "-");
       formData.append("arquivo", arquivo);
 
-      response = await fetch(destinoUpload, {
+      response = await fetch(destinoComCodigo, {
         method: "POST",
         headers,
         body: formData
