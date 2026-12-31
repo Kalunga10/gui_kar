@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gráficos - Estação KA</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body.page-body {
+      padding: 12px 16px 24px;
+      min-height: 100dvh;
+      align-items: stretch;
+    }
+
+    .charts-filters-bar {
+      max-width: none;
+      width: 100%;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      flex: 0 0 auto;
+    }
+
+    .charts-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 12px 0;
+    }
+
+    .charts-toolbar-info h1 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .charts-badge {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--card-muted);
+    }
+
+    .charts-toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      width: 100%;
+    }
+
+    .chart-card {
+      position: relative;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 330px;
+    }
+
+    .chart-card.is-fullscreen,
+    .chart-card:fullscreen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      max-width: none;
+      border-radius: 0;
+      z-index: 9500;
+      padding: 18px 20px;
+    }
+
+    .chart-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .chart-card-title {
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+
+    .chart-card-sub {
+      font-size: 0.78rem;
+      color: var(--card-muted);
+      display: block;
+      margin-top: 2px;
+    }
+
+    .chart-card-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chart-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.16);
+      color: var(--card-text);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s ease, opacity 0.2s ease;
+    }
+
+    body.theme-light .chart-btn {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .chart-btn:hover {
+      background: rgba(128, 128, 128, 0.24);
+    }
+
+    .chart-canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 240px;
+      width: 100%;
+    }
+
+    .chart-card.is-fullscreen .chart-canvas-wrap,
+    .chart-card:fullscreen .chart-canvas-wrap {
+      min-height: 0;
+      height: calc(100dvh - 110px);
+    }
+
+    .charts-empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--card-muted);
+      font-weight: 600;
+    }
+
+    @media (max-width: 960px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      body.page-body {
+        padding: 10px 10px 20px;
+      }
+
+      .charts-filters-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 480px) {
+      .charts-filters-bar {
+        grid-template-columns: 1fr;
+      }
+
+      .chart-btn .btn-label {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body class="theme-dark page-body">
+  <div id="loading-overlay" class="loading-overlay" hidden aria-live="polite" aria-busy="true">
+    <div class="loading-box">
+      <svg class="weather-loader" viewBox="0 0 120 100" aria-hidden="true">
+        <g class="loader-sun">
+          <circle cx="42" cy="34" r="14" />
+          <line x1="42" y1="12" x2="42" y2="17" />
+          <line x1="42" y1="51" x2="42" y2="56" />
+          <line x1="20" y1="34" x2="25" y2="34" />
+          <line x1="26" y1="18" x2="30" y2="22" />
+          <line x1="58" y1="18" x2="54" y2="22" />
+        </g>
+        <path
+          class="loader-cloud"
+          d="M36 62h48c9 0 16-7 16-16 0-8-6-15-14-16-3-11-13-19-25-19-14 0-25 11-25 25-7 2-12 8-12 15 0 9 7 11 12 11z"
+        />
+        <g class="loader-rain">
+          <line class="drop d1" x1="44" y1="68" x2="40" y2="80" />
+          <line class="drop d2" x1="58" y1="68" x2="54" y2="80" />
+          <line class="drop d3" x1="72" y1="68" x2="68" y2="80" />
+          <line class="drop d4" x1="86" y1="68" x2="82" y2="80" />
+        </g>
+      </svg>
+      <p class="loading-text">Carregando gráficos<span class="loading-dots"></span></p>
+    </div>
+  </div>
+
+  <!-- Barra de filtros: Região, Estado, Estação e Data -->
+  <section class="filters-bar charts-filters-bar" aria-label="Filtros dos gráficos">
+    <div class="filter-group">
+      <label for="graf-regiao">Região</label>
+      <select id="graf-regiao">
+        <option value="">Todas as regiões</option>
+        <option value="centro-oeste" selected>Centro-Oeste</option>
+        <option value="sudeste">Sudeste</option>
+        <option value="sul">Sul</option>
+        <option value="nordeste">Nordeste</option>
+        <option value="norte">Norte</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="graf-estado">Estado</label>
+      <select id="graf-estado">
+        <option value="">Todos os estados</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="graf-estacao">Estação</label>
+      <select id="graf-estacao">
+        <option value="">Todas as estações</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="graf-data">Data</label>
+      <input type="date" id="graf-data" />
+    </div>
+  </section>
+
+  <header class="charts-toolbar">
+    <div class="charts-toolbar-info">
+      <h1>Gráficos Meteorológicos</h1>
+      <span id="graf-subtitulo" class="charts-badge">Região: Centro-Oeste</span>
+    </div>
+    <div class="charts-toolbar-actions">
+      <button id="btn-atualizar-graficos" type="button" class="chart-btn" title="Atualizar gráficos">
+        <span aria-hidden="true">↻</span>
+        <span class="btn-label">Atualizar</span>
+      </button>
+      <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
+        ◐
+      </button>
+    </div>
+  </header>
+
+  <main id="charts-grid" class="charts-grid" aria-live="polite">
+    <!-- 1. Temperatura (Máx, Média, Mín) -->
+    <article id="card-temp" class="card chart-card">
+      <div class="chart-card-header">
+        <div>
+          <h2 class="chart-card-title">Temperatura (°C)</h2>
+          <span class="chart-card-sub">Máxima, Média e Mínima por horário</span>
+        </div>
+        <div class="chart-card-actions">
+          <button type="button" class="chart-btn" data-action="png" data-chart="temp" title="Baixar PNG">
+            <span aria-hidden="true">⬇</span><span class="btn-label">PNG</span>
+          </button>
+          <button type="button" class="chart-btn" data-action="expand" data-card="card-temp" aria-pressed="false" title="Maximizar gráfico">
+            <span class="expand-icon" aria-hidden="true">⤢</span><span class="btn-label expand-label">Maximizar</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="chart-temp"></canvas>
+      </div>
+    </article>
+
+    <!-- 2. Umidade Relativa (Máx, Média, Mín) -->
+    <article id="card-umid" class="card chart-card">
+      <div class="chart-card-header">
+        <div>
+          <h2 class="chart-card-title">Umidade Relativa (%)</h2>
+          <span class="chart-card-sub">Máxima, Média e Mínima por horário</span>
+        </div>
+        <div class="chart-card-actions">
+          <button type="button" class="chart-btn" data-action="png" data-chart="umid" title="Baixar PNG">
+            <span aria-hidden="true">⬇</span><span class="btn-label">PNG</span>
+          </button>
+          <button type="button" class="chart-btn" data-action="expand" data-card="card-umid" aria-pressed="false" title="Maximizar gráfico">
+            <span class="expand-icon" aria-hidden="true">⤢</span><span class="btn-label expand-label">Maximizar</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="chart-umid"></canvas>
+      </div>
+    </article>
+
+    <!-- 3. Ponto de Orvalho (Máx, Inst./Média, Mín) -->
+    <article id="card-orvalho" class="card chart-card">
+      <div class="chart-card-header">
+        <div>
+          <h2 class="chart-card-title">Ponto de Orvalho (°C)</h2>
+          <span class="chart-card-sub">Máximo, Instantâneo/Média e Mínimo</span>
+        </div>
+        <div class="chart-card-actions">
+          <button type="button" class="chart-btn" data-action="png" data-chart="orvalho" title="Baixar PNG">
+            <span aria-hidden="true">⬇</span><span class="btn-label">PNG</span>
+          </button>
+          <button type="button" class="chart-btn" data-action="expand" data-card="card-orvalho" aria-pressed="false" title="Maximizar gráfico">
+            <span class="expand-icon" aria-hidden="true">⤢</span><span class="btn-label expand-label">Maximizar</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="chart-orvalho"></canvas>
+      </div>
+    </article>
+
+    <!-- 4. Pressão Atmosférica (Máx, Inst./Média, Mín) -->
+    <article id="card-pressao" class="card chart-card">
+      <div class="chart-card-header">
+        <div>
+          <h2 class="chart-card-title">Pressão Atmosférica (hPa)</h2>
+          <span class="chart-card-sub">Máxima, Instantânea/Média e Mínima</span>
+        </div>
+        <div class="chart-card-actions">
+          <button type="button" class="chart-btn" data-action="png" data-chart="pressao" title="Baixar PNG">
+            <span aria-hidden="true">⬇</span><span class="btn-label">PNG</span>
+          </button>
+          <button type="button" class="chart-btn" data-action="expand" data-card="card-pressao" aria-pressed="false" title="Maximizar gráfico">
+            <span class="expand-icon" aria-hidden="true">⤢</span><span class="btn-label expand-label">Maximizar</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="chart-pressao"></canvas>
+      </div>
+    </article>
+
+    <!-- 5. Chuva (mm) -->
+    <article id="card-chuva" class="card chart-card">
+      <div class="chart-card-header">
+        <div>
+          <h2 class="chart-card-title">Precipitação / Chuva (mm)</h2>
+          <span class="chart-card-sub">Acumulado por horário</span>
+        </div>
+        <div class="chart-card-actions">
+          <button type="button" class="chart-btn" data-action="png" data-chart="chuva" title="Baixar PNG">
+            <span aria-hidden="true">⬇</span><span class="btn-label">PNG</span>
+          </button>
+          <button type="button" class="chart-btn" data-action="expand" data-card="card-chuva" aria-pressed="false" title="Maximizar gráfico">
+            <span class="expand-icon" aria-hidden="true">⤢</span><span class="btn-label expand-label">Maximizar</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="chart-chuva"></canvas>
+      </div>
+    </article>
+
+    <!-- 6. Vento (Velocidade e Rajada) -->
+    <article id="card-vento" class="card chart-card">
+      <div class="chart-card-header">
+        <div>
+          <h2 class="chart-card-title">Vento (m/s)</h2>
+          <span class="chart-card-sub">Velocidade média e rajada por horário</span>
+        </div>
+        <div class="chart-card-actions">
+          <button type="button" class="chart-btn" data-action="png" data-chart="vento" title="Baixar PNG">
+            <span aria-hidden="true">⬇</span><span class="btn-label">PNG</span>
+          </button>
+          <button type="button" class="chart-btn" data-action="expand" data-card="card-vento" aria-pressed="false" title="Maximizar gráfico">
+            <span class="expand-icon" aria-hidden="true">⤢</span><span class="btn-label expand-label">Maximizar</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="chart-vento"></canvas>
+      </div>
+    </article>
+
+    <!-- 7. Radiação Solar (kJ/m²) -->
+    <article id="card-radiacao" class="card chart-card">
+      <div class="chart-card-header">
+        <div>
+          <h2 class="chart-card-title">Radiação Solar (kJ/m²)</h2>
+          <span class="chart-card-sub">Radiação média por horário</span>
+        </div>
+        <div class="chart-card-actions">
+          <button type="button" class="chart-btn" data-action="png" data-chart="radiacao" title="Baixar PNG">
+            <span aria-hidden="true">⬇</span><span class="btn-label">PNG</span>
+          </button>
+          <button type="button" class="chart-btn" data-action="expand" data-card="card-radiacao" aria-pressed="false" title="Maximizar gráfico">
+            <span class="expand-icon" aria-hidden="true">⤢</span><span class="btn-label expand-label">Maximizar</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="chart-radiacao"></canvas>
+      </div>
+    </article>
+
+    <!-- 8. Direção do Vento (graus) -->
+    <article id="card-vento-dir" class="card chart-card">
+      <div class="chart-card-header">
+        <div>
+          <h2 class="chart-card-title">Direção do Vento (°)</h2>
+          <span class="chart-card-sub">Direção predominante em graus por horário</span>
+        </div>
+        <div class="chart-card-actions">
+          <button type="button" class="chart-btn" data-action="png" data-chart="ventoDir" title="Baixar PNG">
+            <span aria-hidden="true">⬇</span><span class="btn-label">PNG</span>
+          </button>
+          <button type="button" class="chart-btn" data-action="expand" data-card="card-vento-dir" aria-pressed="false" title="Maximizar gráfico">
+            <span class="expand-icon" aria-hidden="true">⤢</span><span class="btn-label expand-label">Maximizar</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="chart-vento-dir"></canvas>
+      </div>
+    </article>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/graficos/script.js"></script>
+</body>
+</html>
