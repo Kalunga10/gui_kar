@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boletim WhatsApp - Estação KA</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body.page-body {
+      padding: 12px 16px 28px;
+      min-height: 100dvh;
+      align-items: stretch;
+    }
+
+    .boletim-container {
+      width: 100%;
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .boletim-filters {
+      max-width: none;
+      width: 100%;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-bottom: 0;
+    }
+
+    .boletim-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .boletim-toolbar h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .boletim-badge {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--card-muted);
+      display: block;
+    }
+
+    .boletim-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .boletim-card {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .boletim-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .boletim-card-header h2,
+    .cards-feed-header h3 {
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .estacoes-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .estacao-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.14);
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: background 0.2s ease;
+    }
+
+    body.theme-light .estacao-item {
+      background: rgba(6, 120, 150, 0.06);
+    }
+
+    .estacao-item:hover {
+      background: rgba(128, 128, 128, 0.2);
+    }
+
+    .estacao-item input {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--accent-color);
+      cursor: pointer;
+    }
+
+    .estacao-cod {
+      font-weight: 800;
+      font-size: 0.8rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    body.theme-light .estacao-cod {
+      background: rgba(6, 120, 150, 0.14);
+    }
+
+    .boletim-textarea {
+      width: 100%;
+      min-height: 240px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.18);
+      color: var(--card-text);
+      font-family: "Segoe UI", Consolas, monospace;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+    }
+
+    body.theme-light .boletim-textarea {
+      background: rgba(6, 120, 150, 0.05);
+    }
+
+    .cards-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cards-feed-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .cards-feed-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .pub-card {
+      border: 1px solid var(--divider-color);
+      border-radius: 10px;
+      padding: 10px;
+      background: rgba(0, 0, 0, 0.2);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    body.theme-light .pub-card {
+      background: rgba(6, 120, 150, 0.06);
+    }
+
+    .pub-card img {
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      object-fit: cover;
+      border-radius: 7px;
+      display: block;
+    }
+
+    .pub-card-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pub-card-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .pub-card-actions .btn-acao {
+      flex: 1;
+      justify-content: center;
+      padding: 6px 8px;
+      font-size: 0.78rem;
+    }
+
+    .boletim-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-acao {
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.18);
+      color: var(--card-text);
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s ease, background 0.2s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    body.theme-light .btn-acao {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .btn-acao:hover {
+      background: rgba(128, 128, 128, 0.25);
+    }
+
+    .btn-primario {
+      background: var(--accent-color);
+      color: #1b364d;
+    }
+
+    body.theme-light .btn-primario {
+      color: #ffffff;
+    }
+
+    .btn-whats {
+      background: #25d366;
+      color: #0b2e13;
+      border-color: #1ea952;
+    }
+
+    .btn-whats:hover {
+      background: #20be5a;
+    }
+
+    .status-msg {
+      font-size: 0.8rem;
+      color: var(--card-muted);
+      font-weight: 600;
+    }
+
+    @media (max-width: 820px) {
+      .boletim-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .boletim-filters {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body class="theme-dark page-body">
+  <div id="loading-overlay" class="loading-overlay" hidden aria-live="polite" aria-busy="true">
+    <div class="loading-box">
+      <p class="loading-text">Gerando boletim<span class="loading-dots"></span></p>
+    </div>
+  </div>
+
+  <main class="boletim-container">
+    <header class="boletim-toolbar">
+      <div>
+        <h1>Boletim Meteorológico</h1>
+        <span id="bol-subtitulo" class="boletim-badge">Selecione a região, estado, data e as estações</span>
+      </div>
+      <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
+        ◐
+      </button>
+    </header>
+
+    <section class="filters-bar boletim-filters" aria-label="Filtros do boletim">
+      <div class="filter-group">
+        <label for="bol-regiao">Região</label>
+        <select id="bol-regiao">
+          <option value="">Todas as regiões</option>
+          <option value="centro-oeste" selected>Centro-Oeste</option>
+          <option value="sudeste">Sudeste</option>
+          <option value="sul">Sul</option>
+          <option value="nordeste">Nordeste</option>
+          <option value="norte">Norte</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="bol-estado">Estado</label>
+        <select id="bol-estado">
+          <option value="">Todos os estados</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="bol-data">Data</label>
+        <input type="date" id="bol-data" />
+      </div>
+    </section>
+
+    <div class="boletim-grid">
+      <!-- Lista de estações -->
+      <section class="card boletim-card">
+        <div class="boletim-card-header">
+          <h2>Estações</h2>
+          <div class="boletim-actions">
+            <button type="button" id="btn-marcar-todas" class="btn-acao">Marcar todas</button>
+            <button type="button" id="btn-limpar-todas" class="btn-acao">Limpar</button>
+          </div>
+        </div>
+
+        <div id="estacoes-list" class="estacoes-list">
+          <p class="empty-msg">Carregando estações...</p>
+        </div>
+
+        <div class="boletim-actions">
+          <button type="button" id="btn-gerar-boletim" class="btn-acao btn-primario">
+            ↻ Gerar Boletim
+          </button>
+          <button type="button" id="btn-gerar-imagem" class="btn-acao">
+            🖼️ Gerar Imagem
+          </button>
+        </div>
+      </section>
+
+      <!-- Prévia do boletim e cards por estação -->
+      <section class="card boletim-card">
+        <div class="boletim-card-header">
+          <h2>Texto para WhatsApp</h2>
+          <span id="bol-status" class="status-msg"></span>
+        </div>
+
+        <textarea
+          id="bol-texto"
+          class="boletim-textarea"
+          placeholder="Selecione uma ou mais estações e clique em Gerar Boletim..."
+        ></textarea>
+
+        <div id="bol-cards-wrap" class="cards-feed" hidden>
+          <div class="cards-feed-header">
+            <h3>Publicações por estação</h3>
+            <button type="button" id="btn-baixar-todas" class="btn-acao">⬇ Baixar todas (PNG)</button>
+          </div>
+          <div id="bol-cards-grid" class="cards-feed-grid"></div>
+        </div>
+
+        <div class="boletim-actions">
+          <button type="button" id="btn-copiar" class="btn-acao">📋 Copiar texto</button>
+          <button type="button" id="btn-compartilhar" class="btn-acao btn-whats">📤 Compartilhar</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="js/boletim/script.js"></script>
+</body>
+</html>
