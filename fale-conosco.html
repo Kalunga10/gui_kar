@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fale Conosco - Estação KA</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .contact-container {
+      width: 100%;
+      max-width: var(--widget-max-width);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .contact-card {
+      padding: 28px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .contact-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .contact-header h1 {
+      font-size: 1.55rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .construction-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.16);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--card-muted);
+    }
+
+    body.theme-light .construction-badge {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .contact-text {
+      font-size: 0.98rem;
+      line-height: 1.65;
+      color: var(--card-text);
+      opacity: 0.94;
+    }
+
+    .contact-form-preview {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      opacity: 0.65;
+      pointer-events: none;
+    }
+
+    .field-preview {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-preview label {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--card-muted);
+    }
+
+    .field-box {
+      height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.16);
+    }
+
+    .field-box--lg {
+      height: 108px;
+    }
+
+    body.theme-light .field-box {
+      background: rgba(6, 120, 150, 0.06);
+    }
+
+    .btn-preview {
+      align-self: flex-start;
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: var(--accent-color);
+      color: #1b364d;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    body.theme-light .btn-preview {
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body class="theme-dark page-body">
+  <main class="contact-container">
+    <section class="card contact-card">
+      <div class="contact-header">
+        <h1>Fale Conosco</h1>
+        <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
+          ◐
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <span class="construction-badge">🚧 Em construção</span>
+
+      <p class="contact-text">
+        Esta página está em construção. Em breve o formulário de contato estará disponível.
+      </p>
+
+      <div class="contact-form-preview" aria-hidden="true">
+        <div class="field-preview">
+          <label>Nome</label>
+          <div class="field-box"></div>
+        </div>
+        <div class="field-preview">
+          <label>E-mail</label>
+          <div class="field-box"></div>
+        </div>
+        <div class="field-preview">
+          <label>Mensagem</label>
+          <div class="field-box field-box--lg"></div>
+        </div>
+        <div class="btn-preview">Enviar</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.getElementById("theme-toggle")?.addEventListener("click", () => {
+      document.body.classList.toggle("theme-dark");
+      document.body.classList.toggle("theme-light");
+      if (window.parent && window.parent !== window) {
+        window.parent.document.body.classList.toggle("theme-dark");
+        window.parent.document.body.classList.toggle("theme-light");
+      }
+    });
+  </script>
+</body>
+</html>
