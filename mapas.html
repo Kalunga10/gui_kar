@@ -42,7 +42,6 @@
       gap: 10px;
     }
 
-    /* Modo tela cheia (fallback quando iframe bloqueia Fullscreen API) */
     .map-card.is-fullscreen,
     .map-card:fullscreen {
       position: fixed;
@@ -308,7 +307,7 @@
     <section id="map-card" class="card map-card">
       <div class="map-header-row">
         <div>
-          <h1 id="mapa-titulo">Mapa Meteorológico</h1>
+          <h1 id="mapa-titulo">Mapa de Calor Meteorológico</h1>
           <span id="mapa-subtitulo" class="map-badge">Região: Centro-Oeste</span>
         </div>
         <div class="map-actions">
@@ -316,6 +315,11 @@
             <option value="temp">Temperatura (°C)</option>
             <option value="umid">Umidade (%)</option>
             <option value="chuva">Chuva (mm)</option>
+          </select>
+          <select id="mapa-modo" class="timeline-speed" aria-label="Modo de visualização">
+            <option value="heatmap" selected>Mapa de calor</option>
+            <option value="hybrid">Calor + Estações</option>
+            <option value="markers">Apenas estações</option>
           </select>
           <button
             id="btn-expandir-mapa"
@@ -334,7 +338,7 @@
         </div>
       </div>
 
-      <div id="mapa-canvas" aria-label="Mapa interativo das estações"></div>
+      <div id="mapa-canvas" aria-label="Mapa de calor interativo das estações"></div>
 
       <!-- Controle de animação por intervalo de datas -->
       <div class="timeline-bar" aria-label="Controle de animação por data">
@@ -370,6 +374,10 @@
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     crossorigin=""
   ></script>
+  <script
+    src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"
+    crossorigin=""
+  ></script>
   <script src="js/config.js"></script>
   <script src="js/mapas/script.js"></script>
   <script>
@@ -385,6 +393,15 @@
         return document.fullscreenElement === card || card.classList.contains("is-fullscreen");
       }
 
+      function forcarRedesenhoMapa() {
+        if (typeof mapa !== "undefined" && mapa) {
+          mapa.invalidateSize();
+          if (typeof desenharFrame === "function" && typeof indiceAtual !== "undefined") {
+            desenharFrame(indiceAtual, false);
+          }
+        }
+      }
+
       function atualizarEstadoBotao() {
         const ativo = estaExpandido();
         btn.setAttribute("aria-pressed", String(ativo));
@@ -392,9 +409,7 @@
         if (iconEl) iconEl.textContent = ativo ? "⤡" : "⤢";
         if (labelEl) labelEl.textContent = ativo ? "Reduzir" : "Estender";
 
-        if (typeof mapa !== "undefined" && mapa && typeof mapa.invalidateSize === "function") {
-          setTimeout(() => mapa.invalidateSize(), 120);
-        }
+        setTimeout(forcarRedesenhoMapa, 120);
       }
 
       btn.addEventListener("click", async () => {
@@ -413,7 +428,7 @@
             atualizarEstadoBotao();
             return;
           } catch (_) {
-            // Fallback dentro de iframe sem permissão allow="fullscreen"
+            // Fallback quando o iframe não permite Fullscreen API
           }
         }
         card.classList.add("is-fullscreen");
@@ -430,9 +445,7 @@
 
       if (typeof ResizeObserver !== "undefined") {
         const ro = new ResizeObserver(() => {
-          if (typeof mapa !== "undefined" && mapa && typeof mapa.invalidateSize === "function") {
-            mapa.invalidateSize();
-          }
+          forcarRedesenhoMapa();
         });
         ro.observe(card);
       }
