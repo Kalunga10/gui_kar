@@ -7,6 +7,38 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="theme-dark page-body">
+  <div id="loading-overlay" class="loading-overlay" hidden aria-live="polite" aria-busy="true">
+    <div class="loading-box">
+      <svg class="weather-loader" viewBox="0 0 120 100" aria-hidden="true">
+        <!-- Sol girando atrás -->
+        <g class="loader-sun">
+          <circle cx="42" cy="34" r="14" />
+          <line x1="42" y1="12" x2="42" y2="17" />
+          <line x1="42" y1="51" x2="42" y2="56" />
+          <line x1="20" y1="34" x2="25" y2="34" />
+          <line x1="26" y1="18" x2="30" y2="22" />
+          <line x1="58" y1="18" x2="54" y2="22" />
+        </g>
+
+        <!-- Nuvem flutuando -->
+        <path
+          class="loader-cloud"
+          d="M36 62h48c9 0 16-7 16-16 0-8-6-15-14-16-3-11-13-19-25-19-14 0-25 11-25 25-7 2-12 8-12 15 0 9 7 11 12 11z"
+        />
+
+        <!-- Gotas de chuva -->
+        <g class="loader-rain">
+          <line class="drop d1" x1="44" y1="68" x2="40" y2="80" />
+          <line class="drop d2" x1="58" y1="68" x2="54" y2="80" />
+          <line class="drop d3" x1="72" y1="68" x2="68" y2="80" />
+          <line class="drop d4" x1="86" y1="68" x2="82" y2="80" />
+        </g>
+      </svg>
+
+      <p class="loading-text">Consultando estação<span class="loading-dots"></span></p>
+    </div>
+  </div>
+
   <!-- Barra de filtros: Região, Estado, Estação e Data -->
   <section class="filters-bar" aria-label="Filtros da estação">
     <div class="filter-group">
@@ -31,9 +63,9 @@
         <option value="AM">AM</option>
         <option value="BA">BA</option>
         <option value="CE">CE</option>
-        <option value="DF">DF</option>
+        <option value="DF" selected>DF</option>
         <option value="ES">ES</option>
-        <option value="GO" selected>GO</option>
+        <option value="GO">GO</option>
         <option value="MA">MA</option>
         <option value="MT">MT</option>
         <option value="MS">MS</option>
@@ -58,7 +90,8 @@
     <div class="filter-group">
       <label for="select-estacao">Estação</label>
       <select id="select-estacao">
-        <option value="ESTAÇÃO KA" selected>Estação KA</option>
+        <option value="A001" selected>A001 - BRASILIA</option>
+        <option value="ESTAÇÃO KA">Estação KA</option>
         <option value="ESTAÇÃO KB">Estação KB</option>
         <option value="ESTAÇÃO KC">Estação KC</option>
       </select>
@@ -66,7 +99,7 @@
 
     <div class="filter-group">
       <label for="select-data">Data</label>
-      <input type="date" id="select-data" value="2026-12-30" />
+      <input type="date" id="select-data" value="2026-12-31" />
     </div>
   </section>
 
@@ -74,7 +107,7 @@
     <!-- Card Principal -->
     <section id="hoje" class="card main-card">
       <header class="card-header">
-        <h1 id="day-name">QUARTA-FEIRA</h1>
+        <h1 id="day-name">QUINTA-FEIRA</h1>
         <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
           ◐
         </button>
@@ -89,13 +122,13 @@
 
       <div class="hero-row">
         <div class="hero-info">
-          <div id="city-name" class="city">ESTAÇÃO KA</div>
+          <div id="city-name" class="city">A001 - BRASILIA</div>
           <div class="temp-label">Média de Temp. Inst. do dia</div>
           <div id="temperature" class="temp">26°C</div>
           <div id="condition" class="condition">Parcialmente nublado</div>
         </div>
         <div class="hero-visual">
-          <span id="last-record-label" class="last-record-label">Último Registro às: 14:15h</span>
+          <span id="last-record-label" class="last-record-label">Último Registro às: 31/12/2026 - 14:15h</span>
           <div id="hero-icon" class="hero-icon"></div>
         </div>
       </div>

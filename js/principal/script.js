@@ -171,6 +171,14 @@ const ESTADOS_POR_REGIAO = {
 
 const TODOS_ESTADOS = Array.from(new Set(Object.values(ESTADOS_POR_REGIAO).flat())).sort();
 
+const ESTACAO_BRASILIA = {
+  codigo_wmo: "A001",
+  codigo: "A001",
+  estacao: "BRASILIA",
+  uf: "DF",
+  regiao: "CO"
+};
+
 const ICONS = {
   "partly-cloudy": `
     <svg viewBox="0 0 120 90">
@@ -231,6 +239,20 @@ let registrosModalDia = [];
 let ultimaChaveCarregada = "";
 let estacoesRegiaoCache = [];
 let metaModalAtual = { cidade: "---", data: "---" };
+
+function setCarregando(ativo, texto = "Consultando estação") {
+  const overlay = document.getElementById("loading-overlay");
+  if (!overlay) return;
+  const label = overlay.querySelector(".loading-text");
+  if (label) {
+    label.innerHTML = `${texto}<span class="loading-dots"></span>`;
+  }
+  if (ativo) {
+    overlay.removeAttribute("hidden");
+  } else {
+    overlay.setAttribute("hidden", "");
+  }
+}
 
 function resolverUrl(chave, caminhoPadrao) {
   return typeof window.imetResolverUrl === "function"
@@ -398,6 +420,19 @@ function deslocarDataBrt(dataBrt, dias) {
   return `${dd}/${mm}/${yyyy}`;
 }
 
+function garantirEstacaoBrasilia(lista, regiao) {
+  const base = Array.isArray(lista) ? [...lista] : [];
+  const jaExiste = base.some((e) => {
+    const cod = String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase();
+    return cod === "A001";
+  });
+
+  if (!jaExiste && normalizarRegiaoApi(regiao) === "CO") {
+    base.unshift(ESTACAO_BRASILIA);
+  }
+  return base;
+}
+
 function atualizarEstadosPorRegiao(regiao, ufPreferida = "") {
   const selectEstado = document.getElementById("select-estado");
   if (!selectEstado) return;
@@ -550,8 +585,6 @@ function mapearRegistrosBase(json, filtros) {
 
   const atual = registros[0];
   const dataBrt = atual.data_brt || isoParaDataBrt(filtros.data) || "---";
-
-  // Filtra os registos do mesmo dia exibido no card principal para o modal de horas
   const registrosDoDia = registros.filter((r) => (r.data_brt || dataBrt) === dataBrt);
 
   const temps = registrosDoDia.map((r) => num(r.temp_inst_c));
@@ -704,7 +737,9 @@ function renderizar(dados) {
   const lastRecordEl = document.getElementById("last-record-label");
   if (lastRecordEl) {
     if (ultimaHora && ultimaData && ultimaData !== "---") {
-      lastRecordEl.textContent = `Último Registro: ${ultimaData} às ${ultimaHora}h `;
+      lastRecordEl.textContent = `Último Registro: ${ultimaData} às ${ultimaHora}h`;
+    } else if (ultimaData && ultimaData !== "---") {
+      lastRecordEl.textContent = `Último Registro: ${ultimaData}`;
     } else if (ultimaHora) {
       lastRecordEl.textContent = `Último Registro às: ${ultimaHora}h`;
     } else {
@@ -860,7 +895,7 @@ function abrirModalDetalhes() {
 
       listaHoras.appendChild(btn);
       if (idx === ordenados.length - 1) {
-        btn.click(); // Abre já com o horário mais recente selecionado
+        btn.click();
       }
     });
   }
@@ -896,6 +931,7 @@ async function sincronizarEstacoesPorRegiao(regiao, ufPreferida = "", estacaoPre
     }
   }
 
+  estacoesRegiaoCache = garantirEstacaoBrasilia(estacoesRegiaoCache, regiao);
   atualizarEstadosPorRegiao(regiao, ufPreferida);
   const ufSelecionada = document.getElementById("select-estado")?.value || "";
   preencherEstacoesPorEstado(ufSelecionada, estacaoPreferida);
@@ -918,6 +954,7 @@ async function carregarClima() {
     return;
   }
 
+  setCarregando(true, `Consultando ${filtros.estacao}`);
   try {
     const token = localStorage.getItem("auth_token");
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
@@ -936,6 +973,10 @@ async function carregarClima() {
     console.error("Falha ao conectar na API:", err);
     if (idRequisicao !== requisicaoAtualId) return;
     renderizar(criarEstadoSemRegistos(filtros, "Falha ao conectar na API"));
+  } finally {
+    if (idRequisicao === requisicaoAtualId) {
+      setCarregando(false);
+    }
   }
 }
 
@@ -963,8 +1004,13 @@ document.addEventListener("keydown", (e) => {
 const selectRegiao = document.getElementById("select-regiao");
 if (selectRegiao) {
   selectRegiao.addEventListener("change", async () => {
-    await sincronizarEstacoesPorRegiao(selectRegiao.value);
-    carregarClima();
+    setCarregando(true, "Carregando estações");
+    try {
+      await sincronizarEstacoesPorRegiao(selectRegiao.value);
+      await carregarClima();
+    } finally {
+      setCarregando(false);
+    }
   });
 }
 
@@ -1002,6 +1048,11 @@ setInterval(atualizarRelogioAgora, 1000);
     selectRegiaoInit.value = "centro-oeste";
   }
 
-  await sincronizarEstacoesPorRegiao("centro-oeste", "DF", "A001");
-  carregarClima();
+  setCarregando(true, "Carregando Brasília (A001)");
+  try {
+    await sincronizarEstacoesPorRegiao("centro-oeste", "DF", "A001");
+    await carregarClima();
+  } finally {
+    setCarregando(false);
+  }
 })();
