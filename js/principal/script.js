@@ -340,6 +340,37 @@ function condicaoPt(chuva) {
   return "Parcialmente nublado";
 }
 
+function obterHojeIso() {
+  const agora = new Date();
+  const yyyy = agora.getFullYear();
+  const mm = String(agora.getMonth() + 1).padStart(2, "0");
+  const dd = String(agora.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function obterHojeBrt() {
+  return isoParaDataBrt(obterHojeIso());
+}
+
+function atualizarDataHojeFixa() {
+  const hojeBrt = obterHojeBrt();
+  const dayEl = document.getElementById("day-name");
+  const dateEl = document.getElementById("date-text");
+  if (dayEl) dayEl.textContent = diaSemanaPt(hojeBrt);
+  if (dateEl) dateEl.textContent = hojeBrt;
+}
+
+function atualizarRelogioAgora() {
+  const el = document.getElementById("time-text");
+  if (!el) return;
+  const agora = new Date();
+  el.textContent = agora.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit"
+  });
+}
+
 function obterFiltrosSelecionados() {
   const selectEstacao = document.getElementById("select-estacao");
   const codigo = selectEstacao?.value ?? "";
@@ -391,19 +422,20 @@ function atualizarEstadosPorRegiao(regiao, ufPreferida = "") {
 
   if (ufsExibidas.includes(atual)) {
     selectEstado.value = atual;
-  } else if (chave === "centro-oeste" && ufsExibidas.includes("GO")) {
-    selectEstado.value = "GO";
+  } else if (chave === "centro-oeste" && ufsExibidas.includes("DF")) {
+    selectEstado.value = "DF";
   } else {
     selectEstado.value = "";
   }
 }
 
-function preencherEstacoesPorEstado(ufFiltro = "") {
+function preencherEstacoesPorEstado(ufFiltro = "", estacaoPreferida = "") {
   const selectEstacao = document.getElementById("select-estacao");
   if (!selectEstacao) return;
 
   const ufLimpa = (ufFiltro || "").trim().toUpperCase();
   const anterior = (selectEstacao.value || "").trim().toUpperCase();
+  const preferida = (estacaoPreferida || "").trim().toUpperCase();
 
   const filtradas = ufLimpa
     ? estacoesRegiaoCache.filter((e) => String(e.uf || "").trim().toUpperCase() === ufLimpa)
@@ -427,7 +459,22 @@ function preencherEstacoesPorEstado(ufFiltro = "") {
   const codigos = filtradas.map((e) =>
     String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase()
   );
-  selectEstacao.value = codigos.includes(anterior) ? anterior : codigos[0];
+
+  const estacaoBrasilia = filtradas.find((e) => {
+    const cod = String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase();
+    const nome = String(e.estacao ?? e.nome ?? "").toUpperCase();
+    return cod === "A001" || nome.includes("BRASILIA") || nome.includes("BRASÍLIA");
+  });
+
+  if (preferida && codigos.includes(preferida)) {
+    selectEstacao.value = preferida;
+  } else if (estacaoBrasilia && ufLimpa === "DF") {
+    selectEstacao.value = String(estacaoBrasilia.codigo_wmo ?? estacaoBrasilia.codigo ?? "")
+      .trim()
+      .toUpperCase();
+  } else {
+    selectEstacao.value = codigos.includes(anterior) ? anterior : codigos[0];
+  }
 }
 
 function criarEstadoSemRegistos(filtros, mensagem = "") {
@@ -646,19 +693,23 @@ function renderizar(dados) {
 
   const ultimoRegValido = [...ordenadosPorHora].reverse().find(registroTemMedicaoValida) || null;
   const ultimaHora = (ultimoRegValido?.hora_brt || ultimoRegValido?.hora_utc || "").trim();
+  const ultimaData = (ultimoRegValido?.data_brt || dados.date || "").trim();
 
-  document.getElementById("day-name").textContent = dados.dayName || "---";
-  document.getElementById("date-text").textContent = dados.date || "---";
-  document.getElementById("time-text").textContent = dados.time || "---";
+  atualizarDataHojeFixa();
+  atualizarRelogioAgora();
   document.getElementById("city-name").textContent = dados.city || "---";
   document.getElementById("temperature").textContent = fmt(dados.tempMedia, 1, "°C");
   document.getElementById("condition").textContent = dados.condition || "---";
 
   const lastRecordEl = document.getElementById("last-record-label");
   if (lastRecordEl) {
-    lastRecordEl.textContent = ultimaHora
-      ? `Último Registro às: ${ultimaHora}h`
-      : "Último Registro às: --:--h";
+    if (ultimaHora && ultimaData && ultimaData !== "---") {
+      lastRecordEl.textContent = `Último Registro: ${ultimaData} às ${ultimaHora}h `;
+    } else if (ultimaHora) {
+      lastRecordEl.textContent = `Último Registro às: ${ultimaHora}h`;
+    } else {
+      lastRecordEl.textContent = "Último Registro: --/--/---- às --:--h";
+    }
   }
 
   document.getElementById("hero-icon").innerHTML = ICONS[dados.icon] || ICONS["cloudy"];
@@ -825,7 +876,7 @@ function fecharModalDetalhes() {
   modal.setAttribute("aria-hidden", "true");
 }
 
-async function sincronizarEstacoesPorRegiao(regiao, ufPreferida = "") {
+async function sincronizarEstacoesPorRegiao(regiao, ufPreferida = "", estacaoPreferida = "") {
   const estacoesUrl = resolverUrl("ESTACOES_URL", "/meteo/go/estacoes/");
   estacoesRegiaoCache = [];
 
@@ -847,7 +898,7 @@ async function sincronizarEstacoesPorRegiao(regiao, ufPreferida = "") {
 
   atualizarEstadosPorRegiao(regiao, ufPreferida);
   const ufSelecionada = document.getElementById("select-estado")?.value || "";
-  preencherEstacoesPorEstado(ufSelecionada);
+  preencherEstacoesPorEstado(ufSelecionada, estacaoPreferida);
 }
 
 async function carregarClima() {
@@ -936,8 +987,21 @@ if (selectData) {
   selectData.addEventListener("input", aoAlterarData);
 }
 
+atualizarDataHojeFixa();
+atualizarRelogioAgora();
+setInterval(atualizarRelogioAgora, 1000);
+
 (async function init() {
-  const regiaoInicial = document.getElementById("select-regiao")?.value || "centro-oeste";
-  await sincronizarEstacoesPorRegiao(regiaoInicial, "GO");
+  atualizarDataHojeFixa();
+  const selectDataInit = document.getElementById("select-data");
+  if (selectDataInit) {
+    selectDataInit.value = obterHojeIso();
+  }
+  const selectRegiaoInit = document.getElementById("select-regiao");
+  if (selectRegiaoInit) {
+    selectRegiaoInit.value = "centro-oeste";
+  }
+
+  await sincronizarEstacoesPorRegiao("centro-oeste", "DF", "A001");
   carregarClima();
 })();
