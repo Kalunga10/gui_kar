@@ -11,15 +11,48 @@
     crossorigin=""
   />
   <style>
+    body.page-body {
+      padding: 12px 16px 16px;
+      min-height: 100dvh;
+      height: 100dvh;
+      align-items: stretch;
+    }
+
     .map-filters-bar {
+      max-width: none;
+      width: 100%;
       grid-template-columns: repeat(5, minmax(0, 1fr));
+      flex: 0 0 auto;
+    }
+
+    .map-widget {
+      max-width: none;
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
     }
 
     .map-card {
-      padding: 16px;
+      position: relative;
+      height: 100%;
+      min-height: 0;
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
+    }
+
+    /* Modo tela cheia (fallback quando iframe bloqueia Fullscreen API) */
+    .map-card.is-fullscreen,
+    .map-card:fullscreen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      max-width: none;
+      border-radius: 0;
+      z-index: 9500;
+      padding: 14px 16px;
     }
 
     .map-header-row {
@@ -28,6 +61,7 @@
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
+      flex: 0 0 auto;
     }
 
     .map-header-row h1 {
@@ -43,9 +77,42 @@
       color: var(--card-muted);
     }
 
+    .map-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .expand-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.16);
+      color: var(--card-text);
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s ease, opacity 0.2s ease;
+    }
+
+    body.theme-light .expand-btn {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .expand-btn:hover {
+      background: rgba(128, 128, 128, 0.22);
+    }
+
     #mapa-canvas {
       width: 100%;
-      height: 460px;
+      flex: 1 1 auto;
+      min-height: 280px;
+      height: 100%;
       border-radius: 8px;
       border: 1px solid var(--divider-color);
       z-index: 1;
@@ -60,6 +127,7 @@
       border-radius: 8px;
       background: rgba(0, 0, 0, 0.14);
       border: 1px solid var(--divider-color);
+      flex: 0 0 auto;
     }
 
     body.theme-light .timeline-bar {
@@ -121,6 +189,7 @@
       flex-wrap: wrap;
       font-size: 0.78rem;
       color: var(--card-muted);
+      flex: 0 0 auto;
     }
 
     .legend-item {
@@ -137,17 +206,34 @@
     }
 
     @media (max-width: 720px) {
+      body.page-body {
+        height: auto;
+        min-height: 100dvh;
+        padding: 10px 10px 16px;
+      }
+
       .map-filters-bar {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
+
       #mapa-canvas {
-        height: 360px;
+        min-height: 360px;
+        height: 56dvh;
       }
     }
 
     @media (max-width: 480px) {
       .map-filters-bar {
         grid-template-columns: 1fr;
+      }
+
+      .expand-btn .expand-label {
+        display: none;
+      }
+
+      #mapa-canvas {
+        min-height: 320px;
+        height: 52dvh;
       }
     }
   </style>
@@ -218,19 +304,30 @@
     </div>
   </section>
 
-  <main class="weather-widget">
-    <section class="card map-card">
+  <main class="weather-widget map-widget">
+    <section id="map-card" class="card map-card">
       <div class="map-header-row">
         <div>
           <h1 id="mapa-titulo">Mapa Meteorológico</h1>
           <span id="mapa-subtitulo" class="map-badge">Região: Centro-Oeste</span>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div class="map-actions">
           <select id="mapa-variavel" class="timeline-speed" aria-label="Variável exibida">
             <option value="temp">Temperatura (°C)</option>
             <option value="umid">Umidade (%)</option>
             <option value="chuva">Chuva (mm)</option>
           </select>
+          <button
+            id="btn-expandir-mapa"
+            type="button"
+            class="expand-btn"
+            title="Expandir mapa para tela cheia"
+            aria-label="Expandir mapa para tela cheia"
+            aria-pressed="false"
+          >
+            <span class="expand-icon" aria-hidden="true">⤢</span>
+            <span class="expand-label">Estender</span>
+          </button>
           <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
             ◐
           </button>
@@ -275,5 +372,71 @@
   ></script>
   <script src="js/config.js"></script>
   <script src="js/mapas/script.js"></script>
+  <script>
+    (function configurarExpansaoMapa() {
+      const btn = document.getElementById("btn-expandir-mapa");
+      const card = document.getElementById("map-card");
+      if (!btn || !card) return;
+
+      const iconEl = btn.querySelector(".expand-icon");
+      const labelEl = btn.querySelector(".expand-label");
+
+      function estaExpandido() {
+        return document.fullscreenElement === card || card.classList.contains("is-fullscreen");
+      }
+
+      function atualizarEstadoBotao() {
+        const ativo = estaExpandido();
+        btn.setAttribute("aria-pressed", String(ativo));
+        btn.title = ativo ? "Restaurar tamanho do mapa" : "Expandir mapa para tela cheia";
+        if (iconEl) iconEl.textContent = ativo ? "⤡" : "⤢";
+        if (labelEl) labelEl.textContent = ativo ? "Reduzir" : "Estender";
+
+        if (typeof mapa !== "undefined" && mapa && typeof mapa.invalidateSize === "function") {
+          setTimeout(() => mapa.invalidateSize(), 120);
+        }
+      }
+
+      btn.addEventListener("click", async () => {
+        if (estaExpandido()) {
+          if (document.fullscreenElement === card && document.exitFullscreen) {
+            try { await document.exitFullscreen(); } catch (_) {}
+          }
+          card.classList.remove("is-fullscreen");
+          atualizarEstadoBotao();
+          return;
+        }
+
+        if (card.requestFullscreen) {
+          try {
+            await card.requestFullscreen();
+            atualizarEstadoBotao();
+            return;
+          } catch (_) {
+            // Fallback dentro de iframe sem permissão allow="fullscreen"
+          }
+        }
+        card.classList.add("is-fullscreen");
+        atualizarEstadoBotao();
+      });
+
+      document.addEventListener("fullscreenchange", atualizarEstadoBotao);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && card.classList.contains("is-fullscreen")) {
+          card.classList.remove("is-fullscreen");
+          atualizarEstadoBotao();
+        }
+      });
+
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(() => {
+          if (typeof mapa !== "undefined" && mapa && typeof mapa.invalidateSize === "function") {
+            mapa.invalidateSize();
+          }
+        });
+        ro.observe(card);
+      }
+    })();
+  </script>
 </body>
 </html>
