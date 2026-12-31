@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapas - Estação KA</title>
+  <link rel="stylesheet" href="style.css" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <style>
+    .map-filters-bar {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .map-card {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .map-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .map-header-row h1 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .map-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--card-muted);
+    }
+
+    #mapa-canvas {
+      width: 100%;
+      height: 460px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      z-index: 1;
+    }
+
+    .timeline-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.14);
+      border: 1px solid var(--divider-color);
+    }
+
+    body.theme-light .timeline-bar {
+      background: rgba(6, 120, 150, 0.06);
+    }
+
+    .timeline-btn {
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color);
+      background: var(--accent-color);
+      color: #1b364d;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    body.theme-light .timeline-btn {
+      color: #ffffff;
+    }
+
+    .timeline-slider {
+      flex: 1 1 180px;
+      cursor: pointer;
+    }
+
+    .timeline-date {
+      min-width: 98px;
+      text-align: center;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .timeline-speed {
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.12);
+      color: var(--card-text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .timeline-speed option {
+      background: #293d50;
+      color: #ffffff;
+    }
+
+    body.theme-light .timeline-speed option {
+      background: #fafcfd;
+      color: #067896;
+    }
+
+    .map-legend {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--card-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    @media (max-width: 720px) {
+      .map-filters-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      #mapa-canvas {
+        height: 360px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .map-filters-bar {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body class="theme-dark page-body">
+  <div id="loading-overlay" class="loading-overlay" hidden aria-live="polite" aria-busy="true">
+    <div class="loading-box">
+      <svg class="weather-loader" viewBox="0 0 120 100" aria-hidden="true">
+        <g class="loader-sun">
+          <circle cx="42" cy="34" r="14" />
+          <line x1="42" y1="12" x2="42" y2="17" />
+          <line x1="42" y1="51" x2="42" y2="56" />
+          <line x1="20" y1="34" x2="25" y2="34" />
+          <line x1="26" y1="18" x2="30" y2="22" />
+          <line x1="58" y1="18" x2="54" y2="22" />
+        </g>
+        <path
+          class="loader-cloud"
+          d="M36 62h48c9 0 16-7 16-16 0-8-6-15-14-16-3-11-13-19-25-19-14 0-25 11-25 25-7 2-12 8-12 15 0 9 7 11 12 11z"
+        />
+        <g class="loader-rain">
+          <line class="drop d1" x1="44" y1="68" x2="40" y2="80" />
+          <line class="drop d2" x1="58" y1="68" x2="54" y2="80" />
+          <line class="drop d3" x1="72" y1="68" x2="68" y2="80" />
+          <line class="drop d4" x1="86" y1="68" x2="82" y2="80" />
+        </g>
+      </svg>
+      <p class="loading-text">Carregando mapa<span class="loading-dots"></span></p>
+    </div>
+  </div>
+
+  <!-- Barra de filtros: Região, Estado, Estação e Intervalo de Datas -->
+  <section class="filters-bar map-filters-bar" aria-label="Filtros do mapa">
+    <div class="filter-group">
+      <label for="mapa-regiao">Região</label>
+      <select id="mapa-regiao">
+        <option value="">Todas as regiões</option>
+        <option value="centro-oeste" selected>Centro-Oeste</option>
+        <option value="sudeste">Sudeste</option>
+        <option value="sul">Sul</option>
+        <option value="nordeste">Nordeste</option>
+        <option value="norte">Norte</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="mapa-estado">Estado</label>
+      <select id="mapa-estado">
+        <option value="">Todos os estados</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="mapa-estacao">Estação</label>
+      <select id="mapa-estacao">
+        <option value="">Todas as estações</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="mapa-data-inicio">Data início</label>
+      <input type="date" id="mapa-data-inicio" />
+    </div>
+
+    <div class="filter-group">
+      <label for="mapa-data-fim">Data fim</label>
+      <input type="date" id="mapa-data-fim" />
+    </div>
+  </section>
+
+  <main class="weather-widget">
+    <section class="card map-card">
+      <div class="map-header-row">
+        <div>
+          <h1 id="mapa-titulo">Mapa Meteorológico</h1>
+          <span id="mapa-subtitulo" class="map-badge">Região: Centro-Oeste</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <select id="mapa-variavel" class="timeline-speed" aria-label="Variável exibida">
+            <option value="temp">Temperatura (°C)</option>
+            <option value="umid">Umidade (%)</option>
+            <option value="chuva">Chuva (mm)</option>
+          </select>
+          <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
+            ◐
+          </button>
+        </div>
+      </div>
+
+      <div id="mapa-canvas" aria-label="Mapa interativo das estações"></div>
+
+      <!-- Controle de animação por intervalo de datas -->
+      <div class="timeline-bar" aria-label="Controle de animação por data">
+        <button id="btn-play-mapa" type="button" class="timeline-btn">▶ Animar</button>
+        <input
+          type="range"
+          id="mapa-timeline"
+          class="timeline-slider"
+          min="0"
+          max="0"
+          value="0"
+          aria-label="Selecionar dia da animação"
+        />
+        <span id="mapa-data-atual" class="timeline-date">--/--/----</span>
+        <select id="mapa-velocidade" class="timeline-speed" aria-label="Velocidade da animação">
+          <option value="1800">Lento (1,8s)</option>
+          <option value="1000" selected>Normal (1s)</option>
+          <option value="500">Rápido (0,5s)</option>
+        </select>
+      </div>
+
+      <div class="map-legend">
+        <span class="legend-item"><i class="legend-dot" style="background:#38bdf8"></i> Frio / Baixo</span>
+        <span class="legend-item"><i class="legend-dot" style="background:#22c55e"></i> Ameno / Moderado</span>
+        <span class="legend-item"><i class="legend-dot" style="background:#f59e0b"></i> Quente / Alto</span>
+        <span class="legend-item"><i class="legend-dot" style="background:#ef4444"></i> Muito quente / Extremo</span>
+        <span class="legend-item"><i class="legend-dot" style="background:#94a3b8"></i> Sem dados na data</span>
+      </div>
+    </section>
+  </main>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="js/config.js"></script>
+  <script src="js/mapas/script.js"></script>
+</body>
+</html>
