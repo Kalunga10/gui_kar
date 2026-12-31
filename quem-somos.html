@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quem Somos - Estação KA</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .about-container {
+      width: 100%;
+      max-width: var(--widget-max-width);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .about-card {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .about-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .about-header h1 {
+      font-size: 1.55rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .profile-top {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .profile-photo {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--divider-color);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+      flex: 0 0 auto;
+    }
+
+    .profile-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      flex: 1 1 220px;
+    }
+
+    .profile-name {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+
+    .profile-role {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--card-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .about-text {
+      font-size: 0.98rem;
+      line-height: 1.65;
+      color: var(--card-text);
+      opacity: 0.94;
+      text-align: justify;
+    }
+
+    .about-section-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      margin-top: 4px;
+    }
+
+    .tags-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .tag-item {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.16);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--card-text);
+    }
+
+    body.theme-light .tag-item {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .contact-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .email-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: var(--accent-color);
+      color: #1b364d;
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: opacity 0.2s ease;
+    }
+
+    body.theme-light .email-link-btn {
+      color: #ffffff;
+    }
+
+    .email-link-btn:hover {
+      opacity: 0.9;
+    }
+
+    .contact-email {
+      font-size: 0.92rem;
+      color: var(--card-muted);
+      font-weight: 600;
+    }
+
+    @media (max-width: 600px) {
+      .about-card {
+        padding: 18px 18px;
+      }
+
+      .about-header h1 {
+        font-size: 1.3rem;
+      }
+
+      .profile-top {
+        justify-content: center;
+        text-align: center;
+      }
+
+      .about-text {
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+<body class="theme-dark page-body">
+  <main class="about-container">
+    <section class="card about-card">
+      <div class="about-header">
+        <h1>Quem Somos</h1>
+        <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
+          ◐
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="profile-top">
+        <img
+          src="img/eu.jpeg"
+          alt="Foto de Guilherme Alves Garcia Fernandes"
+          class="profile-photo"
+        />
+        <div class="profile-block">
+          <span class="profile-name">Guilherme Alves Garcia Fernandes</span>
+          <span class="profile-role">Cientista por formação · Programador por entusiasmo</span>
+        </div>
+      </div>
+
+      <p class="about-text">
+        Sou formado em <strong>Ciências Biológicas</strong> pela
+        <strong>Universidade Estadual de Goiás (UEG) – Câmpus Palmeiras de Goiás</strong>,
+        com passagem também pela <strong>Engenharia Agrícola</strong>. Ao longo da minha
+        trajetória acadêmica e prática, uni o rigor do método científico ao entusiasmo pela
+        tecnologia, dedicando-me especialmente ao desenvolvimento em <strong>Python</strong>.
+      </p>
+
+      <div class="tags-list" aria-label="Áreas de atuação e interesse">
+        <span class="tag-item">Ciências Biológicas · UEG</span>
+        <span class="tag-item">Engenharia Agrícola</span>
+        <span class="tag-item">Python &amp; Automação</span>
+        <span class="tag-item">Dados Meteorológicos</span>
+      </div>
+    </section>
+
+    <section class="card about-card">
+      <h2 class="about-section-title">Por que estruturar dados meteorológicos?</h2>
+
+      <p class="about-text">
+        Dados climáticos brutos raramente chegam prontos para análise. Informações vindas de
+        estações meteorológicas costumam apresentar lacunas, diferenças de fuso horário e
+        formatos variados que dificultam a leitura rápida e aumentam o risco de interpretações
+        equivocadas.
+      </p>
+
+      <p class="about-text">
+        <strong>Formatar, validar e organizar esses dados</strong> é o primeiro passo para
+        transformar registros dispersos em conhecimento confiável. Quando combinamos esse
+        tratamento com ferramentas visuais — como painéis, mapas e gráficos interativos —
+        o dado deixa de ser apenas um número em uma tabela e passa a apoiar de forma concreta
+        a <strong>tomada de decisão</strong>, trazendo mais agilidade, precisão e segurança
+        para o planejamento no campo e na pesquisa.
+      </p>
+    </section>
+
+    <section class="card about-card">
+      <h2 class="about-section-title">Contribua com o projeto</h2>
+
+      <p class="about-text">
+        A <strong>Estação KA</strong> é um projeto aberto ao diálogo e ao aprimoramento
+        contínuo. Se você trabalha com meteorologia, agropecuária, ciência de dados,
+        desenvolvimento web ou Python — ou simplesmente identificou melhorias nos mapas,
+        gráficos, coleta e validação de dados — sua contribuição é muito bem-vinda.
+      </p>
+
+      <div class="contact-actions">
+        <a
+          class="email-link-btn"
+          href="mailto:guilhermegarciabr@yahoo.com.br?subject=Contribui%C3%A7%C3%A3o%20-%20Projeto%20Esta%C3%A7%C3%A3o%20KA&body=Ol%C3%A1%20Guilherme%2C%0A%0AGostaria%20de%20contribuir%20com%20o%20projeto%20Esta%C3%A7%C3%A3o%20KA.%0A%0AMinha%20sugest%C3%A3o%20%2F%20%C3%A1rea%3A%20"
+        >
+          Enviar e-mail para contribuir
+        </a>
+        <span class="contact-email">guilhermegarciabr@yahoo.com.br</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.getElementById("theme-toggle")?.addEventListener("click", () => {
+      document.body.classList.toggle("theme-dark");
+      document.body.classList.toggle("theme-light");
+      if (window.parent && window.parent !== window) {
+        window.parent.document.body.classList.toggle("theme-dark");
+        window.parent.document.body.classList.toggle("theme-light");
+      }
+    });
+  </script>
+</body>
+</html>
