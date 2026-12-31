@@ -91,7 +91,7 @@ function soma(arr) {
 }
 
 function isoParaBrt(iso) {
-  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})\$/);
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 
@@ -583,4 +583,91 @@ function configurarBotoesCard() {
         const icon = btn.querySelector(".expand-icon");
         const label = btn.querySelector(".expand-label");
         if (icon) icon.textContent = "⤢";
-        if (
+        if (label) label.textContent = "Maximizar";
+      }
+    });
+    setTimeout(() => Object.values(charts).forEach((c) => c?.resize()), 120);
+  });
+}
+
+// =========================================================
+// BUSCA NA API
+// =========================================================
+async function carregarDadosGraficos() {
+  const idReq = ++requisicaoAtualId;
+  const filtros = obterFiltros();
+  const apiUrl = resolverUrl("CLIMA_URL", "/meteo/go/");
+
+  if (!apiUrl) {
+    atualizarSubtitulo(filtros, 0);
+    renderizarTodosGraficos(montarSeriePorHora([]));
+    return;
+  }
+
+  setCarregando(true, "Carregando gráficos");
+  try {
+    const url = new URL(apiUrl);
+    const regApi = normalizarRegiaoApi(filtros.regiao);
+    if (regApi) url.searchParams.set("regiao", regApi);
+    if (filtros.estado) url.searchParams.set("uf", filtros.estado);
+    if (filtros.estacao) url.searchParams.set("codigo", filtros.estacao);
+    if (filtros.data) url.searchParams.set("data_brt", isoParaBrt(filtros.data));
+    url.searchParams.set("limite", "2000");
+
+    const token = localStorage.getItem("auth_token");
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const res = await fetch(url.toString(), { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const json = await res.json();
+    if (idReq !== requisicaoAtualId) return;
+
+    const regs = Array.isArray(json?.registros) ? json.registros : [];
+    atualizarSubtitulo(filtros, regs.length);
+    renderizarTodosGraficos(montarSeriePorHora(regs));
+  } catch (err) {
+    console.warn("Erro ao carregar dados dos gráficos:", err);
+    if (idReq === requisicaoAtualId) {
+      atualizarSubtitulo(filtros, 0);
+      renderizarTodosGraficos(montarSeriePorHora([]));
+    }
+  } finally {
+    if (idReq === requisicaoAtualId) setCarregando(false);
+  }
+}
+
+// =========================================================
+// EVENTOS E INIT
+// =========================================================
+document.getElementById("theme-toggle")?.addEventListener("click", () => {
+  document.body.classList.toggle("theme-dark");
+  document.body.classList.toggle("theme-light");
+  if (window.parent && window.parent !== window) {
+    window.parent.document.body.classList.toggle("theme-dark");
+    window.parent.document.body.classList.toggle("theme-light");
+  }
+  if (ultimaSerie) renderizarTodosGraficos(ultimaSerie);
+});
+
+document.getElementById("graf-regiao")?.addEventListener("change", async (e) => {
+  await carregarListaEstacoes(e.target.value);
+  carregarDadosGraficos();
+});
+
+document.getElementById("graf-estado")?.addEventListener("change", (e) => {
+  atualizarSelectEstacoes(e.target.value);
+  carregarDadosGraficos();
+});
+
+document.getElementById("graf-estacao")?.addEventListener("change", carregarDadosGraficos);
+document.getElementById("graf-data")?.addEventListener("change", carregarDadosGraficos);
+document.getElementById("btn-atualizar-graficos")?.addEventListener("click", carregarDadosGraficos);
+
+(async function init() {
+  const dataEl = document.getElementById("graf-data");
+  if (dataEl) dataEl.value = obterHojeIso();
+
+  configurarBotoesCard();
+  await carregarListaEstacoes("centro-oeste", "DF", "A001");
+  await carregarDadosGraficos();
+})();
