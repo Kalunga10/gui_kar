@@ -737,13 +737,13 @@ function renderizar(dados) {
   const lastRecordEl = document.getElementById("last-record-label");
   if (lastRecordEl) {
     if (ultimaHora && ultimaData && ultimaData !== "---") {
-      lastRecordEl.textContent = `Último Registro: ${ultimaData} às ${ultimaHora}h`;
+      lastRecordEl.textContent = `Última Atualização: ${ultimaData} às ${ultimaHora}h`;
     } else if (ultimaData && ultimaData !== "---") {
-      lastRecordEl.textContent = `Último Registro: ${ultimaData}`;
+      lastRecordEl.textContent = `Última Atualização: ${ultimaData}`;
     } else if (ultimaHora) {
-      lastRecordEl.textContent = `Último Registro às: ${ultimaHora}h`;
+      lastRecordEl.textContent = `Última Atualização às: ${ultimaHora}h`;
     } else {
-      lastRecordEl.textContent = "Último Registro: --/--/---- às --:--h";
+      lastRecordEl.textContent = "Última Atualização: --/--/---- às --:--h";
     }
   }
 
