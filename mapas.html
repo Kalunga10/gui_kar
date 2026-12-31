@@ -155,9 +155,9 @@
     }
 
     .timeline-date {
-      min-width: 98px;
+      min-width: 145px;
       text-align: center;
-      font-size: 0.88rem;
+      font-size: 0.85rem;
       font-weight: 700;
     }
 
@@ -340,9 +340,13 @@
 
       <div id="mapa-canvas" aria-label="Mapa de calor interativo das estações"></div>
 
-      <!-- Controle de animação por intervalo de datas -->
-      <div class="timeline-bar" aria-label="Controle de animação por data">
+      <!-- Controle de animação por horário ou por dia -->
+      <div class="timeline-bar" aria-label="Controle de animação por data e horário">
         <button id="btn-play-mapa" type="button" class="timeline-btn">▶ Animar</button>
+        <select id="mapa-granularidade" class="timeline-speed" aria-label="Granularidade da animação">
+          <option value="hora" selected>Por horário</option>
+          <option value="dia">Por dia</option>
+        </select>
         <input
           type="range"
           id="mapa-timeline"
@@ -350,9 +354,9 @@
           min="0"
           max="0"
           value="0"
-          aria-label="Selecionar dia da animação"
+          aria-label="Selecionar horário ou dia da animação"
         />
-        <span id="mapa-data-atual" class="timeline-date">--/--/----</span>
+        <span id="mapa-data-atual" class="timeline-date">--/--/---- --:--</span>
         <select id="mapa-velocidade" class="timeline-speed" aria-label="Velocidade da animação">
           <option value="1800">Lento (1,8s)</option>
           <option value="1000" selected>Normal (1s)</option>
@@ -365,7 +369,7 @@
         <span class="legend-item"><i class="legend-dot" style="background:#22c55e"></i> Ameno / Moderado</span>
         <span class="legend-item"><i class="legend-dot" style="background:#f59e0b"></i> Quente / Alto</span>
         <span class="legend-item"><i class="legend-dot" style="background:#ef4444"></i> Muito quente / Extremo</span>
-        <span class="legend-item"><i class="legend-dot" style="background:#94a3b8"></i> Sem dados na data</span>
+        <span class="legend-item"><i class="legend-dot" style="background:#94a3b8"></i> Sem dados na data/hora</span>
       </div>
     </section>
   </main>

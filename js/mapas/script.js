@@ -72,9 +72,11 @@ const ESTACOES_FALLBACK = [
 // =========================================================
 let mapa = null;
 let camadaMarcadores = null;
+let camadaCalor = null;
 let estacoesCache = [];
 let registrosPorData = new Map(); // "DD/MM/AAAA" -> Map<codigo, resumo>
-let datasTimeline = [];           // ["DD/MM/AAAA", ...]
+let registrosPorHora = new Map(); // "DD/MM/AAAA HH:MM" -> Map<codigo, resumo>
+let framesTimeline = [];          // chaves ativas (por horário ou por dia)
 let indiceAtual = 0;
 let timerAnimacao = null;
 let requisicaoAtualId = 0;
@@ -149,6 +151,20 @@ function somarDiasIso(iso, delta) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function normalizarHora(r) {
+  const raw = String(r.hora_brt || r.hora_utc || "").trim();
+  const m = raw.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return "00:00";
+  return `${String(m[1]).padStart(2, "0")}:${m[2]}`;
+}
+
+function chaveParaTimestamp(chave) {
+  const [data, hora = "00:00"] = String(chave).split(" ");
+  const [dd = "01", mm = "01", yyyy = "1970"] = data.split("/");
+  const [HH = "00", MM = "00"] = hora.split(":");
+  return new Date(Number(yyyy), Number(mm) - 1, Number(dd), Number(HH), Number(MM)).getTime();
+}
+
 function gerarIntervaloDatasBrt(isoInicio, isoFim) {
   if (!isoInicio && !isoFim) return [isoParaBrt(obterHojeIso())];
   const ini = isoInicio || isoFim;
@@ -187,11 +203,33 @@ function corPorValor(valor, variavel) {
     if (valor < 75) return "#22c55e";
     return "#38bdf8";
   }
-  // Temperatura
   if (valor < 18) return "#38bdf8";
   if (valor < 25) return "#22c55e";
   if (valor < 31) return "#f59e0b";
   return "#ef4444";
+}
+
+function normalizarIntensidade(valor, variavel) {
+  if (valor === null || valor === undefined || Number.isNaN(valor)) return null;
+
+  if (variavel === "chuva") {
+    if (valor <= 0) return null;
+    return Math.min(1, Math.max(0.15, valor / 25));
+  }
+  if (variavel === "umid") {
+    return Math.min(1, Math.max(0.05, valor / 100));
+  }
+  return Math.min(1, Math.max(0.05, (valor - 10) / 30));
+}
+
+function gradientePorVariavel(variavel) {
+  if (variavel === "chuva") {
+    return { 0.2: "#38bdf8", 0.5: "#2563eb", 0.8: "#1d4ed8", 1.0: "#312e81" };
+  }
+  if (variavel === "umid") {
+    return { 0.2: "#f59e0b", 0.5: "#22c55e", 0.8: "#06b6d4", 1.0: "#0284c7" };
+  }
+  return { 0.2: "#38bdf8", 0.45: "#22c55e", 0.7: "#f59e0b", 1.0: "#ef4444" };
 }
 
 function obterFiltros() {
@@ -201,7 +239,9 @@ function obterFiltros() {
     estacao: (document.getElementById("mapa-estacao")?.value ?? "").trim().toUpperCase(),
     dataInicio: document.getElementById("mapa-data-inicio")?.value ?? "",
     dataFim: document.getElementById("mapa-data-fim")?.value ?? "",
-    variavel: document.getElementById("mapa-variavel")?.value ?? "temp"
+    variavel: document.getElementById("mapa-variavel")?.value ?? "temp",
+    modo: document.getElementById("mapa-modo")?.value ?? "heatmap",
+    granularidade: document.getElementById("mapa-granularidade")?.value ?? "hora"
   };
 }
 
@@ -221,6 +261,15 @@ function iniciarMapa() {
   }).addTo(mapa);
 
   camadaMarcadores = L.layerGroup().addTo(mapa);
+
+  if (typeof L.heatLayer === "function") {
+    camadaCalor = L.heatLayer([], {
+      radius: 42,
+      blur: 30,
+      maxZoom: 10,
+      minOpacity: 0.35
+    }).addTo(mapa);
+  }
 }
 
 // =========================================================
@@ -292,7 +341,7 @@ function coordenadasEstacao(est) {
 }
 
 // =========================================================
-// BUSCA NA API + AGRUPAMENTO POR DATA E ESTAÇÃO
+// BUSCA NA API + AGRUPAMENTO POR DATA E POR HORÁRIO
 // =========================================================
 async function carregarListaEstacoes(regiao) {
   const urlBase = resolverUrl("ESTACOES_URL", "/meteo/go/estacoes/");
@@ -326,16 +375,16 @@ async function carregarListaEstacoes(regiao) {
   atualizarSelectEstacoes(document.getElementById("mapa-estado")?.value || "");
 }
 
-function agruparRegistrosPorData(registros) {
-  const mapaDatas = new Map();
+function agruparRegistros(registros) {
+  const porDataRaw = new Map();
+  const porHoraRaw = new Map();
 
-  for (const r of registros) {
-    const data = String(r.data_brt || "").trim();
+  const acumular = (mapaDestino, chave, r) => {
     const cod = String(r.codigo || r.codigo_wmo || "").trim().toUpperCase();
-    if (!data || !cod) continue;
+    if (!cod) return;
 
-    if (!mapaDatas.has(data)) mapaDatas.set(data, new Map());
-    const porEst = mapaDatas.get(data);
+    if (!mapaDestino.has(chave)) mapaDestino.set(chave, new Map());
+    const porEst = mapaDestino.get(chave);
     if (!porEst.has(cod)) {
       porEst.set(cod, { temps: [], umids: [], chuvas: [], lat: null, lon: null, nome: r.estacao || cod });
     }
@@ -348,27 +397,64 @@ function agruparRegistrosPorData(registros) {
     if (c !== null) item.chuvas.push(c);
     if (item.lat === null) item.lat = num(r.latitude ?? r.lat);
     if (item.lon === null) item.lon = num(r.longitude ?? r.lon);
+  };
+
+  for (const r of registros) {
+    const data = String(r.data_brt || "").trim();
+    if (!data) continue;
+    const hora = normalizarHora(r);
+    acumular(porDataRaw, data, r);
+    acumular(porHoraRaw, `${data} ${hora}`, r);
   }
 
-  // Converte arrays em médias/somas
-  const resultado = new Map();
-  for (const [data, estMap] of mapaDatas.entries()) {
-    const resumoDia = new Map();
-    for (const [cod, info] of estMap.entries()) {
-      const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
-      const sum = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) : null);
-      resumoDia.set(cod, {
-        nome: info.nome,
-        temp: avg(info.temps),
-        umid: avg(info.umids),
-        chuva: sum(info.chuvas),
-        lat: info.lat,
-        lon: info.lon
-      });
+  const consolidar = (mapaOrigem, somarChuva) => {
+    const saida = new Map();
+    for (const [chave, estMap] of mapaOrigem.entries()) {
+      const resumoFrame = new Map();
+      for (const [cod, info] of estMap.entries()) {
+        const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+        const aggChuva = somarChuva
+          ? (info.chuvas.length ? info.chuvas.reduce((a, b) => a + b, 0) : null)
+          : avg(info.chuvas);
+        resumoFrame.set(cod, {
+          nome: info.nome,
+          temp: avg(info.temps),
+          umid: avg(info.umids),
+          chuva: aggChuva,
+          lat: info.lat,
+          lon: info.lon
+        });
+      }
+      saida.set(chave, resumoFrame);
     }
-    resultado.set(data, resumoDia);
+    return saida;
+  };
+
+  return {
+    porData: consolidar(porDataRaw, true),
+    porHora: consolidar(porHoraRaw, false)
+  };
+}
+
+function reconstruirTimeline(filtros) {
+  if (filtros.granularidade === "hora") {
+    framesTimeline = Array.from(registrosPorHora.keys()).sort(
+      (a, b) => chaveParaTimestamp(a) - chaveParaTimestamp(b)
+    );
+    if (!framesTimeline.length) {
+      framesTimeline = gerarIntervaloDatasBrt(filtros.dataInicio, filtros.dataFim);
+    }
+  } else {
+    framesTimeline = gerarIntervaloDatasBrt(filtros.dataInicio, filtros.dataFim);
   }
-  return resultado;
+
+  const slider = document.getElementById("mapa-timeline");
+  if (slider) {
+    slider.min = "0";
+    slider.max = String(Math.max(0, framesTimeline.length - 1));
+    slider.value = "0";
+  }
+  indiceAtual = 0;
 }
 
 async function carregarDadosMapa(ajustarZoom = true) {
@@ -376,19 +462,11 @@ async function carregarDadosMapa(ajustarZoom = true) {
   const idReq = ++requisicaoAtualId;
   const filtros = obterFiltros();
 
-  datasTimeline = gerarIntervaloDatasBrt(filtros.dataInicio, filtros.dataFim);
-  const slider = document.getElementById("mapa-timeline");
-  if (slider) {
-    slider.min = "0";
-    slider.max = String(Math.max(0, datasTimeline.length - 1));
-    slider.value = "0";
-  }
-  indiceAtual = 0;
-
   atualizarSubtitulo(filtros);
 
   const apiUrl = resolverUrl("CLIMA_URL", "/meteo/go/");
   registrosPorData = new Map();
+  registrosPorHora = new Map();
 
   if (apiUrl) {
     setCarregando(true, "Carregando dados do mapa");
@@ -408,7 +486,9 @@ async function carregarDadosMapa(ajustarZoom = true) {
       if (res.ok && idReq === requisicaoAtualId) {
         const json = await res.json();
         const regs = Array.isArray(json?.registros) ? json.registros : [];
-        registrosPorData = agruparRegistrosPorData(regs);
+        const agrupado = agruparRegistros(regs);
+        registrosPorData = agrupado.porData;
+        registrosPorHora = agrupado.porHora;
       }
     } catch (err) {
       console.warn("Erro ao consultar API para o mapa:", err);
@@ -418,6 +498,7 @@ async function carregarDadosMapa(ajustarZoom = true) {
   }
 
   if (idReq !== requisicaoAtualId) return;
+  reconstruirTimeline(filtros);
   desenharFrame(0, ajustarZoom);
 }
 
@@ -432,26 +513,32 @@ function atualizarSubtitulo(filtros) {
 }
 
 // =========================================================
-// RENDERIZAÇÃO DE UM FRAME (DATA) NO MAPA
+// RENDERIZAÇÃO DE UM FRAME (HORÁRIO OU DATA) NO MAPA
 // =========================================================
 function desenharFrame(indice, ajustarZoom = false) {
   if (!mapa || !camadaMarcadores) return;
   camadaMarcadores.clearLayers();
 
   const filtros = obterFiltros();
-  const dataBrt = datasTimeline[indice] || "--/--/----";
+  const chaveFrame = framesTimeline[indice] || "--/--/----";
   const labelData = document.getElementById("mapa-data-atual");
-  if (labelData) labelData.textContent = dataBrt;
+  if (labelData) labelData.textContent = chaveFrame;
+
+  const dadosFrame =
+    filtros.granularidade === "hora"
+      ? (registrosPorHora.get(chaveFrame) || new Map())
+      : (registrosPorData.get(chaveFrame) || new Map());
 
   const estacoes = obterEstacoesFiltradas(filtros);
-  const dadosDia = registrosPorData.get(dataBrt) || new Map();
   const pontos = [];
+  const pontosCalor = [];
+  const mostrarMarcadores = filtros.modo === "markers" || filtros.modo === "hybrid" || !camadaCalor;
 
   for (const est of estacoes) {
     const cod = String(est.codigo_wmo ?? est.codigo ?? "").trim().toUpperCase();
     const nome = String(est.estacao ?? est.nome ?? cod).trim();
     const uf = String(est.uf ?? "").trim().toUpperCase();
-    const resumo = dadosDia.get(cod) || null;
+    const resumo = dadosFrame.get(cod) || null;
 
     const coords =
       resumo && resumo.lat !== null && resumo.lon !== null
@@ -461,25 +548,40 @@ function desenharFrame(indice, ajustarZoom = false) {
     pontos.push(coords);
 
     const valorVar = resumo ? resumo[filtros.variavel] : null;
-    const cor = corPorValor(valorVar, filtros.variavel);
+    const intensidade = normalizarIntensidade(valorVar, filtros.variavel);
+    if (intensidade !== null) {
+      pontosCalor.push([coords[0], coords[1], intensidade]);
+    }
 
-    const marcador = L.circleMarker(coords, {
-      radius: filtros.estacao ? 12 : 8,
-      color: "#ffffff",
-      weight: 1.5,
-      fillColor: cor,
-      fillOpacity: 0.9
+    if (mostrarMarcadores) {
+      const cor = corPorValor(valorVar, filtros.variavel);
+      const marcador = L.circleMarker(coords, {
+        radius: filtros.estacao ? 12 : 8,
+        color: "#ffffff",
+        weight: 1.5,
+        fillColor: cor,
+        fillOpacity: 0.9
+      });
+
+      marcador.bindPopup(`
+        <strong>${cod} - ${nome} (${uf})</strong><br/>
+        <small>Ref.: ${chaveFrame}</small><br/>
+        Temp.: <b>${fmt(resumo?.temp, 1, "°C")}</b><br/>
+        Umidade: <b>${fmt(resumo?.umid, 0, "%")}</b><br/>
+        Chuva: <b>${fmt(resumo?.chuva, 1, " mm")}</b>
+      `);
+
+      marcador.addTo(camadaMarcadores);
+    }
+  }
+
+  if (camadaCalor) {
+    camadaCalor.setOptions({
+      gradient: gradientePorVariavel(filtros.variavel),
+      radius: filtros.estacao ? 58 : 42,
+      blur: filtros.estacao ? 38 : 30
     });
-
-    marcador.bindPopup(`
-      <strong>${cod} - ${nome} (${uf})</strong><br/>
-      <small>Data: ${dataBrt}</small><br/>
-      Temp. média: <b>${fmt(resumo?.temp, 1, "°C")}</b><br/>
-      Umidade média: <b>${fmt(resumo?.umid, 0, "%")}</b><br/>
-      Chuva acum.: <b>${fmt(resumo?.chuva, 1, " mm")}</b>
-    `);
-
-    marcador.addTo(camadaMarcadores);
+    camadaCalor.setLatLngs(filtros.modo === "markers" ? [] : pontosCalor);
   }
 
   if (ajustarZoom) {
@@ -498,13 +600,13 @@ function desenharFrame(indice, ajustarZoom = false) {
 // ANIMAÇÃO (PLAY / PAUSE)
 // =========================================================
 function iniciarAnimacao() {
-  if (datasTimeline.length <= 1) return;
+  if (framesTimeline.length <= 1) return;
   const btn = document.getElementById("btn-play-mapa");
   const vel = Number(document.getElementById("mapa-velocidade")?.value || 1000);
   if (btn) btn.textContent = "⏸ Pausar";
 
   timerAnimacao = setInterval(() => {
-    indiceAtual = (indiceAtual + 1) % datasTimeline.length;
+    indiceAtual = (indiceAtual + 1) % framesTimeline.length;
     const slider = document.getElementById("mapa-timeline");
     if (slider) slider.value = String(indiceAtual);
     desenharFrame(indiceAtual, false);
@@ -549,6 +651,13 @@ document.getElementById("mapa-estacao")?.addEventListener("change", () => {
 document.getElementById("mapa-data-inicio")?.addEventListener("change", () => carregarDadosMapa(false));
 document.getElementById("mapa-data-fim")?.addEventListener("change", () => carregarDadosMapa(false));
 document.getElementById("mapa-variavel")?.addEventListener("change", () => desenharFrame(indiceAtual, false));
+document.getElementById("mapa-modo")?.addEventListener("change", () => desenharFrame(indiceAtual, false));
+
+document.getElementById("mapa-granularidade")?.addEventListener("change", () => {
+  pararAnimacao();
+  reconstruirTimeline(obterFiltros());
+  desenharFrame(0, false);
+});
 
 document.getElementById("mapa-timeline")?.addEventListener("input", (e) => {
   pararAnimacao();
