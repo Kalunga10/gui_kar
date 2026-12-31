@@ -110,41 +110,46 @@
       background: rgba(6, 120, 150, 0.08);
     }
 
-    .contact-actions {
+    .stack-list {
       display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-top: 4px;
+      flex-direction: column;
+      gap: 8px;
+      padding-left: 18px;
+      font-size: 0.95rem;
+      line-height: 1.55;
+      color: var(--card-text);
     }
 
-    .email-link-btn {
+    .contact-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .contact-check {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 10px 16px;
+      gap: 10px;
+      padding: 10px 14px;
       border-radius: 8px;
       border: 1px solid var(--divider-color);
-      background: var(--accent-color);
-      color: #1b364d;
-      font-size: 0.9rem;
-      font-weight: 700;
-      text-decoration: none;
-      transition: opacity 0.2s ease;
-    }
-
-    body.theme-light .email-link-btn {
-      color: #ffffff;
-    }
-
-    .email-link-btn:hover {
-      opacity: 0.9;
-    }
-
-    .contact-email {
+      background: rgba(0, 0, 0, 0.16);
       font-size: 0.92rem;
-      color: var(--card-muted);
       font-weight: 600;
+      color: var(--card-text);
+      cursor: pointer;
+      width: fit-content;
+    }
+
+    body.theme-light .contact-check {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .contact-check input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent-color);
+      cursor: pointer;
     }
 
     @media (max-width: 600px) {
@@ -193,17 +198,21 @@
 
       <p class="about-text">
         Sou formado em <strong>Ciências Biológicas</strong> pela
-        <strong>Universidade Estadual de Goiás (UEG) – Câmpus Palmeiras de Goiás</strong>,
-        com passagem também pela <strong>Engenharia Agrícola</strong>. Ao longo da minha
-        trajetória acadêmica e prática, uni o rigor do método científico ao entusiasmo pela
-        tecnologia, dedicando-me especialmente ao desenvolvimento em <strong>Python</strong>.
+        <strong>Universidade Estadual de Goiás (UEG) – Câmpus Palmeiras de Goiás (2021)</strong>
+        e pós-graduado em <strong>Processamento Industrial de Grãos</strong> pela
+        <strong>FACUMINAS (2025)</strong>, com passagem também pela
+        <strong>Engenharia Agrícola</strong>. Ao longo da minha trajetória acadêmica e prática,
+        uni o rigor do método científico ao entusiasmo pela tecnologia, dedicando-me
+        especialmente ao desenvolvimento em <strong>Python</strong>.
       </p>
 
       <div class="tags-list" aria-label="Áreas de atuação e interesse">
-        <span class="tag-item">Ciências Biológicas · UEG</span>
+        <span class="tag-item">Ciências Biológicas · UEG (2021)</span>
+        <span class="tag-item">Pós: Processamento Industrial de Grãos · FACUMINAS (2025)</span>
         <span class="tag-item">Engenharia Agrícola</span>
         <span class="tag-item">Python &amp; Automação</span>
-        <span class="tag-item">Dados Meteorológicos</span>
+        <span class="tag-item">Django &amp; API REST</span>
+        <span class="tag-item">ESP32 · IoT Meteorológico</span>
       </div>
     </section>
 
@@ -228,23 +237,43 @@
     </section>
 
     <section class="card about-card">
+      <h2 class="about-section-title">Tecnologia e próximos passos (ESP32)</h2>
+
+      <p class="about-text">
+        O ecossistema da <strong>Estação KA</strong> integra coleta automatizada, backend em
+        <strong>Django</strong> com <strong>API REST</strong> (Django REST Framework) e
+        interface web responsiva. Além das fontes públicas (como o INMET), estou iniciando um
+        projeto com <strong>ESP32</strong> para realizar coleta local de dados meteorológicos
+        e alimentar o mesmo pipeline.
+      </p>
+
+      <ul class="stack-list">
+        <li><strong>Backend &amp; API REST:</strong> Django e DRF com ingestão em lotes (upsert), validação numérica, normalização de fuso horário (BRT/UTC) e exportação CSV via streaming.</li>
+        <li><strong>Coleta Desktop:</strong> ferramenta em PySide6 e Selenium com bloqueio de segurança para falhas de autenticação/HTTP antes de prosseguir com envios.</li>
+        <li><strong>Front-end &amp; Visualização:</strong> HTML, CSS e JavaScript com temas claro/escuro, filtros em cascata, mapas interativos (Leaflet + <code>leaflet.heat</code>), animação temporal com exportação de vídeo no navegador (<code>MediaRecorder</code>) e gráficos horários (Chart.js) com expansão e exportação PNG.</li>
+      </ul>
+    </section>
+
+    <section class="card about-card">
       <h2 class="about-section-title">Contribua com o projeto</h2>
 
       <p class="about-text">
         A <strong>Estação KA</strong> é um projeto aberto ao diálogo e ao aprimoramento
         contínuo. Se você trabalha com meteorologia, agropecuária, ciência de dados,
-        desenvolvimento web ou Python — ou simplesmente identificou melhorias nos mapas,
-        gráficos, coleta e validação de dados — sua contribuição é muito bem-vinda.
+        telemetria com ESP32, Django/API REST ou Python — ou simplesmente identificou melhorias
+        nos mapas, gráficos, coleta e validação de dados — sua contribuição é muito bem-vinda.
       </p>
 
-      <div class="contact-actions">
-        <a
-          class="email-link-btn"
-          href="mailto:guilhermegarciabr@yahoo.com.br?subject=Contribui%C3%A7%C3%A3o%20-%20Projeto%20Esta%C3%A7%C3%A3o%20KA&body=Ol%C3%A1%20Guilherme%2C%0A%0AGostaria%20de%20contribuir%20com%20o%20projeto%20Esta%C3%A7%C3%A3o%20KA.%0A%0AMinha%20sugest%C3%A3o%20%2F%20%C3%A1rea%3A%20"
-        >
-          Enviar e-mail para contribuir
-        </a>
-        <span class="contact-email">guilhermegarciabr@yahoo.com.br</span>
+      <div class="contact-list">
+        <label class="contact-check">
+          <input type="checkbox" id="chk-email-contato" checked />
+          <span>E-mail: guilhermegarciabr@yahoo.com.br</span>
+        </label>
+
+        <label class="contact-check">
+          <input type="checkbox" id="chk-whatsapp-contato" checked />
+          <span>WhatsApp: (64) 9 9645-6083</span>
+        </label>
       </div>
     </section>
   </main>
