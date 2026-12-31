@@ -268,6 +268,29 @@ function num(valor) {
   return Number.isFinite(n) ? n : null;
 }
 
+function valorValido(v) {
+  if (v === null || v === undefined) return false;
+  const s = String(v).trim().toLowerCase();
+  if (!s || s === "-" || s === "null" || s === "undefined") return false;
+  const n = num(s);
+  return n === null || n !== 0;
+}
+
+function registroTemMedicaoValida(r) {
+  if (!r) return false;
+  const camposChave = [
+    r.temp_inst_c,
+    r.temp_max_c,
+    r.temp_min_c,
+    r.umid_inst_pct,
+    r.chuva_mm,
+    r.pressao_inst_hpa,
+    r.vento_vel_ms,
+    r.radiacao_kj_m2
+  ];
+  return camposChave.some(valorValido);
+}
+
 function media(valores) {
   const validos = valores.filter((v) => v !== null);
   if (!validos.length) return null;
@@ -415,7 +438,7 @@ function criarEstadoSemRegistos(filtros, mensagem = "") {
     time: "---",
     city: filtros.estacaoLabel || filtros.estacao || "---",
     tempMedia: null,
-    condition: mensagem || `Sem registros na API para ${filtros.estacao || "seleção"}`,
+    condition: mensagem || `Sem registos na API para ${filtros.estacao || "seleção"}`,
     icon: "cloudy",
     tempMin: null,
     tempMax: null,
@@ -481,7 +504,7 @@ function mapearRegistrosBase(json, filtros) {
   const atual = registros[0];
   const dataBrt = atual.data_brt || isoParaDataBrt(filtros.data) || "---";
 
-  // Filtra os registros do mesmo dia exibido no card principal para o modal de horas
+  // Filtra os registos do mesmo dia exibido no card principal para o modal de horas
   const registrosDoDia = registros.filter((r) => (r.data_brt || dataBrt) === dataBrt);
 
   const temps = registrosDoDia.map((r) => num(r.temp_inst_c));
@@ -552,7 +575,7 @@ function mapearRegistrosBase(json, filtros) {
 function mapearDadosDaAPI(json, filtros, meta = {}) {
   const registros = Array.isArray(json?.registros) ? json.registros : [];
   if (!registros.length) {
-    return criarEstadoSemRegistos(filtros, `Sem registros na API para ${filtros.estacao}`);
+    return criarEstadoSemRegistos(filtros, `Sem registos na API para ${filtros.estacao}`);
   }
 
   const dados = mapearRegistrosBase(json, filtros);
@@ -562,8 +585,8 @@ function mapearDadosDaAPI(json, filtros, meta = {}) {
     dados.date = dataReal;
     dados.dayName = diaSemanaPt(dataReal);
     dados.condition = meta.fallbackRegiao
-      ? `Último registro (${dataReal} · outra região)`
-      : `Último registro (${dataReal})`;
+      ? `Último registo (${dataReal} · outra região)`
+      : `Último registo (${dataReal})`;
   }
 
   return dados;
@@ -617,12 +640,27 @@ function renderizar(dados) {
     data: dados.date || "---"
   };
 
+  const ordenadosPorHora = [...registrosModalDia].sort((a, b) =>
+    String(a.hora_brt || a.hora_utc || "").localeCompare(String(b.hora_brt || b.hora_utc || ""))
+  );
+
+  const ultimoRegValido = [...ordenadosPorHora].reverse().find(registroTemMedicaoValida) || null;
+  const ultimaHora = (ultimoRegValido?.hora_brt || ultimoRegValido?.hora_utc || "").trim();
+
   document.getElementById("day-name").textContent = dados.dayName || "---";
   document.getElementById("date-text").textContent = dados.date || "---";
   document.getElementById("time-text").textContent = dados.time || "---";
   document.getElementById("city-name").textContent = dados.city || "---";
   document.getElementById("temperature").textContent = fmt(dados.tempMedia, 1, "°C");
   document.getElementById("condition").textContent = dados.condition || "---";
+
+  const lastRecordEl = document.getElementById("last-record-label");
+  if (lastRecordEl) {
+    lastRecordEl.textContent = ultimaHora
+      ? `Último Registro às: ${ultimaHora}h`
+      : "Último Registro às: --:--h";
+  }
+
   document.getElementById("hero-icon").innerHTML = ICONS[dados.icon] || ICONS["cloudy"];
 
   document.getElementById("temp-min").textContent = fmt(dados.tempMin, 1, "°C");
@@ -738,7 +776,7 @@ function abrirModalDetalhes() {
     subtitulo.textContent = `${metaModalAtual.cidade} · ${metaModalAtual.data}`;
   }
   if (totalHoras) {
-    totalHoras.textContent = `${ordenados.length} ${ordenados.length === 1 ? "registro" : "registros"}`;
+    totalHoras.textContent = `${ordenados.length} ${ordenados.length === 1 ? "registo" : "registos"}`;
   }
 
   listaHoras.innerHTML = "";
@@ -838,7 +876,7 @@ async function carregarClima() {
     if (idRequisicao !== requisicaoAtualId) return;
 
     if (!Array.isArray(json?.registros) || json.registros.length === 0) {
-      renderizar(criarEstadoSemRegistos(filtros, `Sem registros na API para ${filtros.estacao}`));
+      renderizar(criarEstadoSemRegistos(filtros, `Sem registos na API para ${filtros.estacao}`));
       return;
     }
 
