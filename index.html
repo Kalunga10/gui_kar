@@ -3,64 +3,290 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IMET - Estação KA</title>
+  <title>Quem Somos - Estação KA</title>
   <link rel="stylesheet" href="style.css" />
+  <style>
+    .about-container {
+      width: 100%;
+      max-width: var(--widget-max-width);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .about-card {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .about-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .about-header h1 {
+      font-size: 1.55rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .profile-top {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .profile-photo {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--divider-color);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+      flex: 0 0 auto;
+    }
+
+    .profile-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      flex: 1 1 220px;
+    }
+
+    .profile-name {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+
+    .profile-role {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--card-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .about-text {
+      font-size: 0.98rem;
+      line-height: 1.65;
+      color: var(--card-text);
+      opacity: 0.94;
+      text-align: justify;
+    }
+
+    .about-section-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      margin-top: 4px;
+    }
+
+    .tags-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .tag-item {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.16);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--card-text);
+    }
+
+    body.theme-light .tag-item {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .stack-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-left: 18px;
+      font-size: 0.95rem;
+      line-height: 1.55;
+      color: var(--card-text);
+    }
+
+    .contact-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .contact-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: rgba(0, 0, 0, 0.16);
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--card-text);
+      cursor: pointer;
+      width: fit-content;
+    }
+
+    body.theme-light .contact-check {
+      background: rgba(6, 120, 150, 0.08);
+    }
+
+    .contact-check input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent-color);
+      cursor: pointer;
+    }
+
+    @media (max-width: 600px) {
+      .about-card {
+        padding: 18px 18px;
+      }
+
+      .about-header h1 {
+        font-size: 1.3rem;
+      }
+
+      .profile-top {
+        justify-content: center;
+        text-align: center;
+      }
+
+      .about-text {
+        text-align: left;
+      }
+    }
+  </style>
 </head>
-<body class="theme-dark shell-body">
-  <header class="top-bar">
-    <!-- Menu suspenso recolhível + ícone HOME (esquerda) -->
-    <div class="dropdown-menu" style="display: flex; align-items: center; gap: 10px;">
-      <button id="menu-toggle" class="menu-btn" aria-expanded="false" aria-controls="menu-list">
-        ☰ Menu
-      </button>
+<body class="theme-dark page-body">
+  <main class="about-container">
+    <section class="card about-card">
+      <div class="about-header">
+        <h1>Quem Somos</h1>
+        <button id="theme-toggle" class="icon-btn" title="Alternar tema" aria-label="Alternar tema">
+          ◐
+        </button>
+      </div>
 
-      <a
-        href="principal.html"
-        target="conteudo-frame"
-        class="menu-btn home-btn"
-        title="Página Inicial"
-        aria-label="Ir para a página inicial"
-        style="display: inline-flex; align-items: center; justify-content: center; text-decoration: none;"
-      >
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 10.5L12 3l9 7.5" />
-          <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5" />
-        </svg>
-      </a>
+      <div class="divider"></div>
 
-      <nav id="menu-list" class="menu-list" hidden>
-        <a href="principal.html" target="conteudo-frame">Painel Principal</a>
-        <a href="produtos.html" target="conteudo-frame">Produtos</a>
-        <a href="mapas.html" target="conteudo-frame">Mapas</a>
-	<a href="graficos.html" target="conteudo-frame">Gráficos</a>
-        <a href="dados-csv.html" target="conteudo-frame">Dados (csv)</a>
-        <a href="quem-somos.html" target="conteudo-frame">Quem Somos</a>
-        <a href="fale-conosco.html" target="conteudo-frame">Fale Conosco</a>
-      </nav>
-    </div>
+      <div class="profile-top">
+        <img
+          src="img/eu.jpeg"
+          alt="Foto de Guilherme Alves Garcia Fernandes"
+          class="profile-photo"
+        />
+        <div class="profile-block">
+          <span class="profile-name">Guilherme Alves Garcia Fernandes</span>
+          <span class="profile-role">Cientista por formação · Programador por entusiasmo</span>
+        </div>
+      </div>
 
-    <!-- Login e senha (direita) -->
-    <form id="login-form" class="login-bar">
-      <input type="text" id="login-user" placeholder="Login" required />
-      <input type="password" id="login-pass" placeholder="Senha" required />
-      <button type="submit" class="login-btn">Entrar</button>
-    </form>
-  </header>
+      <p class="about-text">
+        Sou formado em <strong>Ciências Biológicas</strong> pela
+        <strong>Universidade Estadual de Goiás (UEG) – Câmpus Palmeiras de Goiás (2021)</strong>
+        e pós-graduado em <strong>Processamento Industrial de Grãos</strong> pela
+        <strong>FACUMINAS (2025)</strong>, com passagem também pela
+        <strong>Engenharia Agrícola</strong>. Ao longo da minha trajetória acadêmica e prática,
+        uni o rigor do método científico ao entusiasmo pela tecnologia, dedicando-me
+        especialmente ao desenvolvimento em <strong>Python</strong>.
+      </p>
 
-  <!-- Área onde as páginas filhas são carregadas -->
-  <iframe
-    id="conteudo-frame"
-    name="conteudo-frame"
-    src="principal.html"
-    class="content-frame"
-    title="Conteúdo principal"
-  ></iframe>
+      <div class="tags-list" aria-label="Áreas de atuação e interesse">
+        <span class="tag-item">Ciências Biológicas · UEG (2021)</span>
+        <span class="tag-item">Pós: Processamento Industrial de Grãos · FACUMINAS (2025)</span>
+        <span class="tag-item">Engenharia Agrícola</span>
+        <span class="tag-item">Python &amp; Automação</span>
+        <span class="tag-item">Django &amp; API REST</span>
+        <span class="tag-item">ESP32 · IoT Meteorológico</span>
+      </div>
+    </section>
 
-  <footer class="app-footer shell-footer">
-    <p>Desenvolvido por <strong>Guilherme Fernandes</strong> &bull; Fonte dos dados: <strong>Imet</strong></p>
-  </footer>
+    <section class="card about-card">
+      <h2 class="about-section-title">Por que estruturar dados meteorológicos?</h2>
 
-  <script src="js/config.js"></script>
-  <script src="js/mae/script.js"></script>
+      <p class="about-text">
+        Dados climáticos brutos raramente chegam prontos para análise. Informações vindas de
+        estações meteorológicas costumam apresentar lacunas, diferenças de fuso horário e
+        formatos variados que dificultam a leitura rápida e aumentam o risco de interpretações
+        equivocadas.
+      </p>
+
+      <p class="about-text">
+        <strong>Formatar, validar e organizar esses dados</strong> é o primeiro passo para
+        transformar registros dispersos em conhecimento confiável. Quando combinamos esse
+        tratamento com ferramentas visuais — como painéis, mapas e gráficos interativos —
+        o dado deixa de ser apenas um número em uma tabela e passa a apoiar de forma concreta
+        a <strong>tomada de decisão</strong>, trazendo mais agilidade, precisão e segurança
+        para o planejamento no campo e na pesquisa.
+      </p>
+    </section>
+
+    <section class="card about-card">
+      <h2 class="about-section-title">Tecnologia e próximos passos (ESP32)</h2>
+
+      <p class="about-text">
+        O ecossistema da <strong>Estação KA</strong> integra coleta automatizada, backend em
+        <strong>Django</strong> com <strong>API REST</strong> (Django REST Framework) e
+        interface web responsiva. Além das fontes públicas (como o INMET), estou iniciando um
+        projeto com <strong>ESP32</strong> para realizar coleta local de dados meteorológicos
+        e alimentar o mesmo pipeline.
+      </p>
+
+      <ul class="stack-list">
+        <li><strong>Backend &amp; API REST:</strong> Django e DRF com ingestão em lotes (upsert), validação numérica, normalização de fuso horário (BRT/UTC) e exportação CSV via streaming.</li>
+        <li><strong>Coleta Desktop:</strong> ferramenta em PySide6 e Selenium com bloqueio de segurança para falhas de autenticação/HTTP antes de prosseguir com envios.</li>
+        <li><strong>Front-end &amp; Visualização:</strong> HTML, CSS e JavaScript com temas claro/escuro, filtros em cascata, mapas interativos (Leaflet + <code>leaflet.heat</code>), animação temporal com exportação de vídeo no navegador (<code>MediaRecorder</code>) e gráficos horários (Chart.js) com expansão e exportação PNG.</li>
+      </ul>
+    </section>
+
+    <section class="card about-card">
+      <h2 class="about-section-title">Contribua com o projeto</h2>
+
+      <p class="about-text">
+        A <strong>Estação KA</strong> é um projeto aberto ao diálogo e ao aprimoramento
+        contínuo. Se você trabalha com meteorologia, agropecuária, ciência de dados,
+        telemetria com ESP32, Django/API REST ou Python — ou simplesmente identificou melhorias
+        nos mapas, gráficos, coleta e validação de dados — sua contribuição é muito bem-vinda.
+      </p>
+
+      <div class="contact-list">
+        <label class="contact-check">
+          <input type="checkbox" id="chk-email-contato" checked />
+          <span>E-mail: guilhermegarciabr@yahoo.com.br</span>
+        </label>
+
+        <label class="contact-check">
+          <input type="checkbox" id="chk-whatsapp-contato" checked />
+          <span>WhatsApp: (64) 9 9645-6083</span>
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.getElementById("theme-toggle")?.addEventListener("click", () => {
+      document.body.classList.toggle("theme-dark");
+      document.body.classList.toggle("theme-light");
+      if (window.parent && window.parent !== window) {
+        window.parent.document.body.classList.toggle("theme-dark");
+        window.parent.document.body.classList.toggle("theme-light");
+      }
+    });
+  </script>
 </body>
 </html>
