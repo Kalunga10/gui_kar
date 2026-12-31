@@ -227,9 +227,10 @@ const ICONS = {
 };
 
 let requisicaoAtualId = 0;
-let ultimoRegistroModal = null;
+let registrosModalDia = [];
 let ultimaChaveCarregada = "";
 let estacoesRegiaoCache = [];
+let metaModalAtual = { cidade: "---", data: "---" };
 
 function resolverUrl(chave, caminhoPadrao) {
   return typeof window.imetResolverUrl === "function"
@@ -426,6 +427,7 @@ function criarEstadoSemRegistos(filtros, mensagem = "") {
     windDir: "---",
     windDeg: 0,
     raw: null,
+    registrosDia: [],
     forecast: []
   };
 }
@@ -451,6 +453,13 @@ function buscarDadoLocal(filtros) {
     };
   });
 
+  const rawAjustado = {
+    ...(base.raw || {}),
+    codigo: filtros.estacao,
+    estacao: filtros.estacaoLabel || filtros.estacao,
+    data_brt: dataBrt
+  };
+
   return {
     ...base,
     city: filtros.estacaoLabel || filtros.estacao || base.city,
@@ -460,12 +469,8 @@ function buscarDadoLocal(filtros) {
     tempMin: base.tempMin + deltaEstacao,
     tempMax: base.tempMax + deltaEstacao,
     forecast,
-    raw: {
-      ...(base.raw || {}),
-      codigo: filtros.estacao,
-      estacao: filtros.estacaoLabel || filtros.estacao,
-      data_brt: dataBrt
-    }
+    raw: rawAjustado,
+    registrosDia: [rawAjustado]
   };
 }
 
@@ -474,12 +479,17 @@ function mapearRegistrosBase(json, filtros) {
   if (!registros.length) return criarEstadoSemRegistos(filtros);
 
   const atual = registros[0];
-  const temps = registros.map((r) => num(r.temp_inst_c));
-  const tempMins = registros.map((r) => num(r.temp_min_c)).filter((v) => v !== null);
-  const tempMaxs = registros.map((r) => num(r.temp_max_c)).filter((v) => v !== null);
-  const umidMins = registros.map((r) => num(r.umid_min_pct)).filter((v) => v !== null);
-  const umidMaxs = registros.map((r) => num(r.umid_max_pct)).filter((v) => v !== null);
-  const chuvas = registros.map((r) => num(r.chuva_mm)).filter((v) => v !== null);
+  const dataBrt = atual.data_brt || isoParaDataBrt(filtros.data) || "---";
+
+  // Filtra os registros do mesmo dia exibido no card principal para o modal de horas
+  const registrosDoDia = registros.filter((r) => (r.data_brt || dataBrt) === dataBrt);
+
+  const temps = registrosDoDia.map((r) => num(r.temp_inst_c));
+  const tempMins = registrosDoDia.map((r) => num(r.temp_min_c)).filter((v) => v !== null);
+  const tempMaxs = registrosDoDia.map((r) => num(r.temp_max_c)).filter((v) => v !== null);
+  const umidMins = registrosDoDia.map((r) => num(r.umid_min_pct)).filter((v) => v !== null);
+  const umidMaxs = registrosDoDia.map((r) => num(r.umid_max_pct)).filter((v) => v !== null);
+  const chuvas = registrosDoDia.map((r) => num(r.chuva_mm)).filter((v) => v !== null);
 
   const tempMediaDia = media(temps) ?? num(atual.temp_inst_c);
   const tempMin = tempMins.length ? Math.min(...tempMins) : num(atual.temp_min_c);
@@ -491,7 +501,6 @@ function mapearRegistrosBase(json, filtros) {
 
   const velMs = num(atual.vento_vel_ms);
   const dirDeg = num(atual.vento_dir_graus);
-  const dataBrt = atual.data_brt || isoParaDataBrt(filtros.data) || "---";
 
   const porData = new Map();
   for (const r of registros) {
@@ -535,6 +544,7 @@ function mapearRegistrosBase(json, filtros) {
     windDir: grausParaDirecaoPt(dirDeg),
     windDeg: dirDeg ?? 0,
     raw: atual,
+    registrosDia: registrosDoDia,
     forecast
   };
 }
@@ -598,7 +608,14 @@ async function buscarRegistrosComFallbackData(baseUrl, filtros, headers) {
 }
 
 function renderizar(dados) {
-  ultimoRegistroModal = dados.raw || null;
+  registrosModalDia = Array.isArray(dados.registrosDia) && dados.registrosDia.length
+    ? dados.registrosDia
+    : (dados.raw ? [dados.raw] : []);
+
+  metaModalAtual = {
+    cidade: dados.city || "---",
+    data: dados.date || "---"
+  };
 
   document.getElementById("day-name").textContent = dados.dayName || "---";
   document.getElementById("date-text").textContent = dados.date || "---";
@@ -620,7 +637,7 @@ function renderizar(dados) {
   document.getElementById("wind-needle").style.transform = `rotate(${dados.windDeg ?? 0}deg)`;
 
   const btnModal = document.getElementById("btn-abrir-modal");
-  if (btnModal) btnModal.disabled = !ultimoRegistroModal;
+  if (btnModal) btnModal.disabled = registrosModalDia.length === 0;
 
   const list = document.getElementById("forecast-list");
   if (!Array.isArray(dados.forecast) || dados.forecast.length === 0) {
@@ -653,12 +670,22 @@ function renderizar(dados) {
     .join("");
 }
 
-function abrirModalDetalhes() {
-  const modal = document.getElementById("modal-detalhes");
+function renderizarCamposHorario(r) {
+  const tituloHora = document.getElementById("modal-hora-selecionada");
   const body = document.getElementById("modal-body");
-  if (!modal || !body) return;
+  if (!body) return;
 
-  const r = ultimoRegistroModal || {};
+  if (!r) {
+    if (tituloHora) tituloHora.textContent = "Nenhum horário selecionado";
+    body.innerHTML = "";
+    return;
+  }
+
+  const horaBrt = r.hora_brt || r.hora_utc || "--:--";
+  if (tituloHora) {
+    tituloHora.textContent = `Dados das ${horaBrt} (${r.hora_brt ? "BRT" : "UTC"})`;
+  }
+
   const campos = [
     ["Código WMO", r.codigo],
     ["Estação", r.estacao],
@@ -694,6 +721,60 @@ function abrirModalDetalhes() {
       </div>`
     )
     .join("");
+}
+
+function abrirModalDetalhes() {
+  const modal = document.getElementById("modal-detalhes");
+  const subtitulo = document.getElementById("modal-subtitulo");
+  const totalHoras = document.getElementById("modal-total-horas");
+  const listaHoras = document.getElementById("modal-horas-lista");
+  if (!modal || !listaHoras) return;
+
+  const ordenados = [...registrosModalDia].sort((a, b) =>
+    String(a.hora_brt || a.hora_utc || "").localeCompare(String(b.hora_brt || b.hora_utc || ""))
+  );
+
+  if (subtitulo) {
+    subtitulo.textContent = `${metaModalAtual.cidade} · ${metaModalAtual.data}`;
+  }
+  if (totalHoras) {
+    totalHoras.textContent = `${ordenados.length} ${ordenados.length === 1 ? "registro" : "registros"}`;
+  }
+
+  listaHoras.innerHTML = "";
+
+  if (!ordenados.length) {
+    listaHoras.innerHTML = `<p class="empty-msg">Nenhum horário disponível para esta data.</p>`;
+    renderizarCamposHorario(null);
+  } else {
+    ordenados.forEach((reg, idx) => {
+      const hora = reg.hora_brt || reg.hora_utc || "--:--";
+      const tempVal = num(reg.temp_inst_c);
+      const tempTexto = tempVal !== null ? fmt(tempVal, 1, "°C") : "---";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "hour-card-btn";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", "false");
+      btn.innerHTML = `<span class="hour-time">${hora}</span><span class="hour-temp">${tempTexto}</span>`;
+
+      btn.addEventListener("click", () => {
+        listaHoras.querySelectorAll(".hour-card-btn").forEach((el) => {
+          el.classList.remove("is-active");
+          el.setAttribute("aria-selected", "false");
+        });
+        btn.classList.add("is-active");
+        btn.setAttribute("aria-selected", "true");
+        renderizarCamposHorario(reg);
+      });
+
+      listaHoras.appendChild(btn);
+      if (idx === ordenados.length - 1) {
+        btn.click(); // Abre já com o horário mais recente selecionado
+      }
+    });
+  }
 
   modal.removeAttribute("hidden");
   modal.setAttribute("aria-hidden", "false");

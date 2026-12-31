@@ -164,15 +164,35 @@
     <section id="forecast-list" class="forecast-list"></section>
   </main>
 
-  <!-- Modal com todos os dados -->
+  <!-- Modal com card de horas do dia + detalhes do horário selecionado -->
   <div id="modal-detalhes" class="modal-overlay" hidden aria-hidden="true">
     <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
       <div class="modal-header">
-        <h2 id="modal-titulo">Todos os dados do registro</h2>
+        <div>
+          <h2 id="modal-titulo">Todos os dados do dia</h2>
+          <p id="modal-subtitulo" class="modal-subtitle">Selecione um horário para inspecionar</p>
+        </div>
         <button id="btn-fechar-modal" type="button" class="icon-btn" aria-label="Fechar modal">✕</button>
       </div>
+
       <div class="divider"></div>
-      <div id="modal-body" class="modal-grid"></div>
+
+      <!-- Card com as horas do dia -->
+      <section class="modal-hours-card" aria-label="Horários do dia">
+        <div class="modal-hours-header">
+          <span>Horários disponíveis</span>
+          <span id="modal-total-horas">0 registros</span>
+        </div>
+        <div id="modal-horas-lista" class="modal-hours-list" role="tablist"></div>
+      </section>
+
+      <div class="divider"></div>
+
+      <!-- Dados completos do horário clicado -->
+      <section id="modal-detalhe-hora" aria-live="polite">
+        <h3 id="modal-hora-selecionada" class="modal-selected-title">Nenhum horário selecionado</h3>
+        <div id="modal-body" class="modal-grid"></div>
+      </section>
     </div>
   </div>
 

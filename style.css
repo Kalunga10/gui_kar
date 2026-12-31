@@ -493,6 +493,95 @@ body.theme-light .details-btn {
   font-size: 1.1rem;
 }
 
+.modal-subtitle {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--card-muted);
+}
+
+.modal-hours-card {
+  background: rgba(0, 0, 0, 0.14);
+  border: 1px solid var(--divider-color);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+body.theme-light .modal-hours-card {
+  background: rgba(6, 120, 150, 0.06);
+}
+
+.modal-hours-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--card-muted);
+  margin-bottom: 8px;
+}
+
+.modal-hours-list {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.hour-card-btn {
+  flex: 0 0 auto;
+  min-width: 74px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--divider-color);
+  background: rgba(0, 0, 0, 0.16);
+  color: var(--card-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+body.theme-light .hour-card-btn {
+  background: rgba(6, 120, 150, 0.08);
+}
+
+.hour-card-btn:hover {
+  background: rgba(128, 128, 128, 0.18);
+}
+
+.hour-card-btn.is-active {
+  background: var(--accent-color);
+  color: #1b364d;
+  border-color: var(--accent-color);
+}
+
+body.theme-light .hour-card-btn.is-active {
+  color: #ffffff;
+}
+
+.hour-time {
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.hour-temp {
+  font-size: 0.75rem;
+  opacity: 0.9;
+}
+
+.modal-selected-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.empty-msg {
+  font-size: 0.85rem;
+  color: var(--card-muted);
+}
+
 .modal-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
