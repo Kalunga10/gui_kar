@@ -116,6 +116,10 @@ function adicionarDiasIso(iso, deltaDias) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function obterOntemIso() {
+  return adicionarDiasIso(obterHojeIso(), -1);
+}
+
 function diferencaDiasIso(inicioIso, fimIso) {
   const m1 = String(inicioIso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
   const m2 = String(fimIso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -125,14 +129,53 @@ function diferencaDiasIso(inicioIso, fimIso) {
   return Math.round((d2 - d1) / 86400000);
 }
 
+function normalizarParDatasComD0(ini, fim, origem = "inicio") {
+  const hojeIso = obterHojeIso();
+  const ontemIso = obterOntemIso();
+
+  let dataInicio = ini || ontemIso;
+  let dataFim = fim || dataInicio;
+  let ajustado = false;
+
+  if (dataInicio > hojeIso) {
+    dataInicio = ontemIso;
+    ajustado = true;
+  }
+  if (dataFim > hojeIso) {
+    dataFim = ontemIso;
+    ajustado = true;
+  }
+
+  const iniEhD0 = dataInicio === hojeIso;
+  const fimEhD0 = dataFim === hojeIso;
+
+  if (iniEhD0 !== fimEhD0) {
+    if (origem === "inicio") {
+      dataInicio = iniEhD0 ? ontemIso : dataInicio;
+      if (dataFim === hojeIso) dataFim = ontemIso;
+    } else {
+      dataFim = fimEhD0 ? ontemIso : dataFim;
+      if (dataInicio === hojeIso) dataInicio = ontemIso;
+    }
+    ajustado = true;
+  }
+
+  return { dataInicio, dataFim, ajustado };
+}
+
 function sincronizarLimitesDatas(origem = "inicio") {
   const iniEl = document.getElementById("graf-data-inicio");
   const fimEl = document.getElementById("graf-data-fim");
   if (!iniEl || !fimEl) return;
 
-  let ini = iniEl.value;
-  let fim = fimEl.value;
-  let ajustado = false;
+  const hojeIso = obterHojeIso();
+  const ontemIso = obterOntemIso();
+
+  let { dataInicio: ini, dataFim: fim, ajustado } = normalizarParDatasComD0(
+    iniEl.value,
+    fimEl.value,
+    origem
+  );
 
   if (ini && fim && fim < ini) {
     if (origem === "inicio") fim = ini;
@@ -140,30 +183,43 @@ function sincronizarLimitesDatas(origem = "inicio") {
     ajustado = true;
   }
 
+  iniEl.max = ontemIso;
+  fimEl.max = ontemIso;
+
   if (ini) {
     fimEl.min = ini;
-    fimEl.max = adicionarDiasIso(ini, MAX_DIAS_INTERVALO - 1);
+    const maxFim = adicionarDiasIso(ini, MAX_DIAS_INTERVALO - 1);
+    const tetoFim = ini === hojeIso ? hojeIso : ontemIso;
+    fimEl.max = maxFim < tetoFim ? maxFim : tetoFim;
   }
   if (fim) {
-    iniEl.max = fim;
+    const tetoIni = fim === hojeIso ? hojeIso : ontemIso;
+    iniEl.max = fim < tetoIni ? fim : tetoIni;
     iniEl.min = adicionarDiasIso(fim, -(MAX_DIAS_INTERVALO - 1));
   }
 
   if (ini && fim && diferencaDiasIso(ini, fim) >= MAX_DIAS_INTERVALO) {
     if (origem === "inicio") {
       fim = adicionarDiasIso(ini, MAX_DIAS_INTERVALO - 1);
+      const tetoFim = ini === hojeIso ? hojeIso : ontemIso;
+      if (fim > tetoFim) fim = tetoFim;
     } else {
       ini = adicionarDiasIso(fim, -(MAX_DIAS_INTERVALO - 1));
     }
     ajustado = true;
   }
 
+  const revalidado = normalizarParDatasComD0(ini, fim, origem);
+  ini = revalidado.dataInicio;
+  fim = revalidado.dataFim;
+  if (revalidado.ajustado) ajustado = true;
+
   if (iniEl.value !== ini) iniEl.value = ini;
   if (fimEl.value !== fim) fimEl.value = fim;
 
   const sub = document.getElementById("graf-subtitulo");
   if (sub && ajustado) {
-    sub.title = `Intervalo limitado a no máximo ${MAX_DIAS_INTERVALO} dias.`;
+    sub.title = `D-0 só pode ser selecionado em par (D-0 e D-0); intervalo máximo de ${MAX_DIAS_INTERVALO} dias.`;
   }
 }
 
@@ -201,9 +257,14 @@ function obterFiltros() {
   const iniEl = document.getElementById("graf-data-inicio");
   const fimEl = document.getElementById("graf-data-fim");
   const legEl = document.getElementById("graf-data");
+  const hojeIso = obterHojeIso();
+  const ontemIso = obterOntemIso();
 
-  let dataInicio = iniEl?.value ?? legEl?.value ?? "";
-  let dataFim = fimEl?.value ?? dataInicio;
+  let { dataInicio, dataFim } = normalizarParDatasComD0(
+    iniEl?.value ?? legEl?.value ?? ontemIso,
+    fimEl?.value ?? iniEl?.value ?? legEl?.value ?? ontemIso,
+    "inicio"
+  );
 
   if (dataInicio && dataFim && dataFim < dataInicio) {
     dataFim = dataInicio;
@@ -212,25 +273,28 @@ function obterFiltros() {
 
   if (dataInicio && dataFim && diferencaDiasIso(dataInicio, dataFim) >= MAX_DIAS_INTERVALO) {
     dataFim = adicionarDiasIso(dataInicio, MAX_DIAS_INTERVALO - 1);
+    const tetoFim = dataInicio === hojeIso ? hojeIso : ontemIso;
+    if (dataFim > tetoFim) dataFim = tetoFim;
     if (fimEl) fimEl.value = dataFim;
   }
 
-  const hojeIso = obterHojeIso();
-  const ontemIso = adicionarDiasIso(hojeIso, -1);
-  const condicaoD1Ativa = Boolean(dataInicio === ontemIso && dataFim === hojeIso);
+  const revalidado = normalizarParDatasComD0(dataInicio, dataFim, "inicio");
+  dataInicio = revalidado.dataInicio;
+  dataFim = revalidado.dataFim;
 
-  const dataInicioEfetiva = condicaoD1Ativa ? ontemIso : dataInicio;
-  const dataFimEfetiva = condicaoD1Ativa ? ontemIso : dataFim;
+  if (iniEl && iniEl.value !== dataInicio) iniEl.value = dataInicio;
+  if (fimEl && fimEl.value !== dataFim) fimEl.value = dataFim;
+  if (legEl && legEl.value !== dataInicio) legEl.value = dataInicio;
+
+  const parD0Ativo = Boolean(dataInicio === hojeIso && dataFim === hojeIso);
 
   return {
     regiao: document.getElementById("graf-regiao")?.value ?? "",
     estado: (document.getElementById("graf-estado")?.value ?? "").trim().toUpperCase(),
     estacao: (document.getElementById("graf-estacao")?.value ?? "").trim().toUpperCase(),
-    dataInicio: dataInicioEfetiva,
-    dataFim: dataFimEfetiva,
-    dataInicioSelecionada: dataInicio,
-    dataFimSelecionada: dataFim,
-    condicaoD1Ativa
+    dataInicio,
+    dataFim,
+    parD0Ativo
   };
 }
 
@@ -276,7 +340,7 @@ function atualizarSubtitulo(filtros, totalRegs = 0) {
   if (filtros.estado) partes.push(`UF: ${filtros.estado}`);
   if (filtros.estacao) partes.push(`Estação: ${obterRotuloEstacao(filtros)}`);
   partes.push(`Período: ${formatarIntervaloBrt(filtros.dataInicio, filtros.dataFim)}`);
-  if (filtros.condicaoD1Ativa) partes.push("UTC: somente D-1");
+  if (filtros.parD0Ativo) partes.push("Par D-0");
   partes.push(`${totalRegs} ${totalRegs === 1 ? "registro" : "registros"}`);
   el.textContent = partes.join(" · ");
   atualizarCabecalhosGraficos(filtros);
@@ -791,7 +855,6 @@ async function carregarDadosGraficos() {
       const filtrados = regs.filter((r) => {
         const d = extrairDataIsoRegistro(r);
         if (!d) return true;
-        if (filtros.condicaoD1Ativa) return d === filtros.dataInicio;
         return d >= filtros.dataInicio && d <= filtros.dataFim;
       });
       if (filtrados.length || regs.every((r) => !extrairDataIsoRegistro(r))) {
