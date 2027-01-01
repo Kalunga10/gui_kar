@@ -32,7 +32,7 @@
         <a href="principal.html" target="conteudo-frame">Painel Principal</a>
         <a href="produtos.html" target="conteudo-frame">Produtos</a>
         <a href="mapas.html" target="conteudo-frame">Mapas</a>
-	      <a href="graficos.html" target="conteudo-frame">Gráficos</a>
+        <a href="graficos.html" target="conteudo-frame">Gráficos</a>
         <a href="boletim.html" target="conteudo-frame">Boletim</a>
         <a href="dados-csv.html" target="conteudo-frame">Dados (csv)</a>
         <a href="quem-somos.html" target="conteudo-frame">Quem Somos</a>
@@ -49,13 +49,22 @@
   </header>
 
   <!-- Área onde as páginas filhas são carregadas -->
-  <iframe
-    id="conteudo-frame"
-    name="conteudo-frame"
-    src="principal.html"
-    class="content-frame"
-    title="Conteúdo principal"
-  ></iframe>
+  <div class="frame-wrapper" style="position: relative; flex: 1; display: flex;">
+    <div id="frame-loading-overlay" class="loading-overlay frame-loading-overlay" aria-live="polite">
+      <div class="loading-box">
+        <span class="loading-spinner" aria-hidden="true"></span>
+        <span class="loading-text">Carregando página<span class="loading-dots"></span></span>
+      </div>
+    </div>
+
+    <iframe
+      id="conteudo-frame"
+      name="conteudo-frame"
+      src="principal.html"
+      class="content-frame"
+      title="Conteúdo principal"
+    ></iframe>
+  </div>
 
   <footer class="app-footer shell-footer">
     <p>Desenvolvido por <strong>Guilherme Fernandes</strong> &bull; Fonte dos dados: <strong>Imet</strong></p>
@@ -63,5 +72,50 @@
 
   <script src="js/config.js"></script>
   <script src="js/mae/script.js"></script>
+  <script>
+    (function configurarTransicaoFrame() {
+      const frame = document.getElementById("conteudo-frame");
+      const overlay = document.getElementById("frame-loading-overlay");
+      if (!frame || !overlay) return;
+
+      const textoEl = overlay.querySelector(".loading-text");
+      let fallbackTimer = null;
+
+      function mostrar(rotulo = "Carregando página") {
+        if (textoEl) {
+          textoEl.innerHTML = `${rotulo}<span class="loading-dots"></span>`;
+        }
+        overlay.classList.remove("is-hidden");
+        overlay.removeAttribute("hidden");
+        clearTimeout(fallbackTimer);
+        fallbackTimer = setTimeout(esconder, 12000);
+      }
+
+      function esconder() {
+        clearTimeout(fallbackTimer);
+        overlay.classList.add("is-hidden");
+        setTimeout(() => {
+          if (overlay.classList.contains("is-hidden")) {
+            overlay.setAttribute("hidden", "");
+          }
+        }, 200);
+      }
+
+      // Links que abrem dentro do iframe
+      document.querySelectorAll('a[target="conteudo-frame"]').forEach((link) => {
+        link.addEventListener("click", () => {
+          const nomePagina = (link.textContent || "").trim();
+          const rotulo = nomePagina ? `Carregando ${nomePagina}` : "Carregando página";
+          mostrar(rotulo);
+        });
+      });
+
+      frame.addEventListener("load", esconder);
+      frame.addEventListener("error", esconder);
+
+      // Estado inicial
+      mostrar("Carregando Painel Principal");
+    })();
+  </script>
 </body>
 </html>

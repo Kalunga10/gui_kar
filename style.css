@@ -57,15 +57,26 @@ body.shell-body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   background:
     linear-gradient(rgba(15, 30, 45, 0.35), rgba(15, 30, 45, 0.35)),
     url("img/logo.jpeg") center center / cover no-repeat fixed;
 }
 
+.frame-wrapper {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+
 .content-frame {
   flex: 1 1 auto;
   width: 100%;
-  height: auto;
+  height: 100%;
+  min-width: 0;
   min-height: 0;
   border: none;
   display: block;
@@ -132,6 +143,12 @@ body.page-body {
 body.theme-light .filter-group select,
 body.theme-light .filter-group input[type="date"] {
   background: rgba(6, 120, 150, 0.08);
+  color-scheme: light;
+}
+
+body.theme-dark .filter-group select,
+body.theme-dark .filter-group input[type="date"] {
+  color-scheme: dark;
 }
 
 body.theme-dark .filter-group input[type="date"]::-webkit-calendar-picker-indicator {
@@ -847,6 +864,19 @@ body.theme-light .login-btn {
   display: none;
 }
 
+.loading-overlay.frame-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  opacity: 1;
+  transition: opacity 0.22s ease;
+}
+
+.loading-overlay.frame-loading-overlay.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .loading-box {
   background: var(--loader-box-bg);
   color: var(--card-text);
@@ -932,4 +962,17 @@ body.theme-light .login-btn {
   25% { content: "."; }
   50% { content: ".."; }
   75% { content: "..."; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-sun,
+  .loader-cloud,
+  .loader-rain .drop,
+  .loading-dots::after {
+    animation: none;
+  }
+
+  .loading-overlay.frame-loading-overlay {
+    transition: none;
+  }
 }
