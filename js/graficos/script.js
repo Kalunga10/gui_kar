@@ -308,7 +308,7 @@ function obterRotuloEstacao(filtros) {
   }
   if (filtros.estado) return `UF ${filtros.estado}`;
   if (filtros.regiao) return NOMES_REGIAO[filtros.regiao] || filtros.regiao;
-  return "Todas as estações";
+  return "Estação não selecionada";
 }
 
 function coresTema() {
@@ -380,20 +380,27 @@ function atualizarSelectEstacoes(uf, estacaoPreferida = "") {
 
   const atual = (estacaoPreferida || selectEstacao.value || "").toUpperCase();
 
-  selectEstacao.innerHTML =
-    `<option value="">Todas as estações</option>` +
-    filtradas
-      .map((e) => {
-        const cod = String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase();
-        const nome = String(e.estacao ?? e.nome ?? cod).trim();
-        return `<option value="${cod}">${cod} - ${nome}</option>`;
-      })
-      .join("");
+  if (!filtradas.length) {
+    selectEstacao.innerHTML = `<option value="">Nenhuma estação disponível</option>`;
+    selectEstacao.value = "";
+    return;
+  }
+
+  selectEstacao.innerHTML = filtradas
+    .map((e) => {
+      const cod = String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase();
+      const nome = String(e.estacao ?? e.nome ?? cod).trim();
+      return `<option value="${cod}">${cod} - ${nome}</option>`;
+    })
+    .join("");
 
   const existe = filtradas.some(
     (e) => String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase() === atual
   );
-  selectEstacao.value = existe ? atual : "";
+  const primeiroCod = String(filtradas[0].codigo_wmo ?? filtradas[0].codigo ?? "")
+    .trim()
+    .toUpperCase();
+  selectEstacao.value = existe ? atual : primeiroCod;
 }
 
 async function carregarListaEstacoes(regiao, ufPreferida = "", estacaoPreferida = "") {
@@ -809,13 +816,21 @@ function configurarBotoesCard() {
 }
 
 // =========================================================
-// BUSCA NA API
+// BUSCA NA API (SOMENTE UMA ESTAÇÃO POR INTERVALO)
 // =========================================================
 async function carregarDadosGraficos() {
   const idReq = ++requisicaoAtualId;
   const filtros = obterFiltros();
   const apiUrl = resolverUrl("CLIMA_URL", "/meteo/go/");
   const multiDia = Boolean(filtros.dataInicio && filtros.dataFim && filtros.dataInicio !== filtros.dataFim);
+
+  if (!filtros.estacao) {
+    atualizarCabecalhosGraficos(filtros);
+    const el = document.getElementById("graf-subtitulo");
+    if (el) el.textContent = "Selecione uma estação específica para consultar o intervalo de datas.";
+    renderizarTodosGraficos(montarSeriePorHora([], { multiDia }));
+    return;
+  }
 
   if (!apiUrl) {
     atualizarSubtitulo(filtros, 0);
@@ -826,10 +841,8 @@ async function carregarDadosGraficos() {
   setCarregando(true, "Carregando gráficos");
   try {
     const url = new URL(apiUrl);
-    const regApi = normalizarRegiaoApi(filtros.regiao);
-    if (regApi) url.searchParams.set("regiao", regApi);
-    if (filtros.estado) url.searchParams.set("uf", filtros.estado);
-    if (filtros.estacao) url.searchParams.set("codigo", filtros.estacao);
+    // Consulta estritamente por estação e intervalo de datas (sem região/UF)
+    url.searchParams.set("codigo", filtros.estacao);
 
     if (filtros.dataInicio && filtros.dataFim) {
       url.searchParams.set("data_inicio", filtros.dataInicio);
@@ -849,16 +862,18 @@ async function carregarDadosGraficos() {
     if (idReq !== requisicaoAtualId) return;
 
     let regs = Array.isArray(json?.registros) ? json.registros : [];
-    if (filtros.dataInicio && filtros.dataFim) {
-      const filtrados = regs.filter((r) => {
+    regs = regs.filter((r) => {
+      const cod = String(r?.codigo_wmo ?? r?.codigo ?? r?.estacao_codigo ?? "")
+        .trim()
+        .toUpperCase();
+      if (cod && cod !== filtros.estacao) return false;
+      if (filtros.dataInicio && filtros.dataFim) {
         const d = extrairDataIsoRegistro(r);
         if (!d) return true;
         return d >= filtros.dataInicio && d <= filtros.dataFim;
-      });
-      if (filtrados.length || regs.every((r) => !extrairDataIsoRegistro(r))) {
-        regs = filtrados;
       }
-    }
+      return true;
+    });
 
     atualizarSubtitulo(filtros, regs.length);
     renderizarTodosGraficos(montarSeriePorHora(regs, { multiDia }));
