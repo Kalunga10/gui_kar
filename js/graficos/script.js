@@ -27,7 +27,7 @@ const ESTACAO_BRASILIA = {
   regiao: "CO"
 };
 
-const MAX_DIAS_INTERVALO = 15;
+const MAX_DIAS_INTERVALO = 3;
 
 // =========================================================
 // ESTADO GLOBAL
