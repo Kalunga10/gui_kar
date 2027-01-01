@@ -49,11 +49,26 @@
   </header>
 
   <!-- Área onde as páginas filhas são carregadas -->
-  <div class="frame-wrapper" style="position: relative; flex: 1; display: flex;">
-    <div id="frame-loading-overlay" class="loading-overlay frame-loading-overlay" aria-live="polite">
+  <div class="frame-wrapper">
+    <div id="frame-loading-overlay" class="loading-overlay frame-loading-overlay" hidden aria-live="polite">
       <div class="loading-box">
-        <span class="loading-spinner" aria-hidden="true"></span>
-        <span class="loading-text">Carregando página<span class="loading-dots"></span></span>
+        <svg class="weather-loader" viewBox="0 0 110 92" aria-hidden="true">
+          <g class="loader-sun">
+            <circle cx="74" cy="26" r="11" />
+            <line x1="74" y1="5" x2="74" y2="11" />
+            <line x1="74" y1="41" x2="74" y2="47" />
+            <line x1="53" y1="26" x2="59" y2="26" />
+            <line x1="89" y1="26" x2="95" y2="26" />
+          </g>
+          <path class="loader-cloud" d="M32 62h44a14 14 0 0 0 2-27.9A20 20 0 0 0 39 29a15 15 0 0 0-7 28.4V62z" />
+          <g class="loader-rain">
+            <line class="drop" x1="40" y1="68" x2="36" y2="79" />
+            <line class="drop d2" x1="52" y1="68" x2="48" y2="79" />
+            <line class="drop d3" x1="64" y1="68" x2="60" y2="79" />
+            <line class="drop d4" x1="76" y1="68" x2="72" y2="79" />
+          </g>
+        </svg>
+        <p class="loading-text">Carregando página<span class="loading-dots"></span></p>
       </div>
     </div>
 
@@ -98,10 +113,9 @@
           if (overlay.classList.contains("is-hidden")) {
             overlay.setAttribute("hidden", "");
           }
-        }, 200);
+        }, 220);
       }
 
-      // Links que abrem dentro do iframe
       document.querySelectorAll('a[target="conteudo-frame"]').forEach((link) => {
         link.addEventListener("click", () => {
           const nomePagina = (link.textContent || "").trim();
@@ -112,9 +126,6 @@
 
       frame.addEventListener("load", esconder);
       frame.addEventListener("error", esconder);
-
-      // Estado inicial
-      mostrar("Carregando Painel Principal");
     })();
   </script>
 </body>
