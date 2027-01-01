@@ -27,6 +27,8 @@ const ESTACAO_BRASILIA = {
   regiao: "CO"
 };
 
+const MAX_DIAS_INTERVALO = 15;
+
 // =========================================================
 // ESTADO GLOBAL
 // =========================================================
@@ -103,20 +105,146 @@ function obterHojeIso() {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function adicionarDiasIso(iso, deltaDias) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return "";
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  dt.setUTCDate(dt.getUTCDate() + deltaDias);
+  const yyyy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function diferencaDiasIso(inicioIso, fimIso) {
+  const m1 = String(inicioIso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m2 = String(fimIso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m1 || !m2) return 0;
+  const d1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const d2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return Math.round((d2 - d1) / 86400000);
+}
+
+function sincronizarLimitesDatas(origem = "inicio") {
+  const iniEl = document.getElementById("graf-data-inicio");
+  const fimEl = document.getElementById("graf-data-fim");
+  if (!iniEl || !fimEl) return;
+
+  let ini = iniEl.value;
+  let fim = fimEl.value;
+  let ajustado = false;
+
+  if (ini && fim && fim < ini) {
+    if (origem === "inicio") fim = ini;
+    else ini = fim;
+    ajustado = true;
+  }
+
+  if (ini) {
+    fimEl.min = ini;
+    fimEl.max = adicionarDiasIso(ini, MAX_DIAS_INTERVALO - 1);
+  }
+  if (fim) {
+    iniEl.max = fim;
+    iniEl.min = adicionarDiasIso(fim, -(MAX_DIAS_INTERVALO - 1));
+  }
+
+  if (ini && fim && diferencaDiasIso(ini, fim) >= MAX_DIAS_INTERVALO) {
+    if (origem === "inicio") {
+      fim = adicionarDiasIso(ini, MAX_DIAS_INTERVALO - 1);
+    } else {
+      ini = adicionarDiasIso(fim, -(MAX_DIAS_INTERVALO - 1));
+    }
+    ajustado = true;
+  }
+
+  if (iniEl.value !== ini) iniEl.value = ini;
+  if (fimEl.value !== fim) fimEl.value = fim;
+
+  const sub = document.getElementById("graf-subtitulo");
+  if (sub && ajustado) {
+    sub.title = `Intervalo limitado a no máximo ${MAX_DIAS_INTERVALO} dias.`;
+  }
+}
+
+function formatarIntervaloBrt(dataInicio, dataFim) {
+  const ini = isoParaBrt(dataInicio);
+  const fim = isoParaBrt(dataFim);
+  if (ini && fim) return ini === fim ? ini : `${ini} a ${fim}`;
+  return ini || fim || "Sem período";
+}
+
+function extrairDataIsoRegistro(r) {
+  const raw = String(r?.data_iso || r?.data || r?.data_brt || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const m = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : "";
+}
+
 function normalizarHora(r) {
-  const raw = String(r.hora_brt || r.hora_utc || "").trim();
+  const raw = String(r?.hora_brt || r?.hora_utc || "").trim();
   const m = raw.match(/^(\d{1,2}):(\d{2})/);
   if (!m) return "00:00";
   return `${String(m[1]).padStart(2, "0")}:${m[2]}`;
 }
 
+function normalizarChaveTempo(r, multiDia) {
+  const hora = normalizarHora(r);
+  if (!multiDia) return hora;
+  const iso = extrairDataIsoRegistro(r);
+  const brt = isoParaBrt(iso);
+  const diaCurto = brt ? brt.slice(0, 5) : "";
+  return diaCurto ? `${diaCurto} ${hora}` : hora;
+}
+
 function obterFiltros() {
+  const iniEl = document.getElementById("graf-data-inicio");
+  const fimEl = document.getElementById("graf-data-fim");
+  const legEl = document.getElementById("graf-data");
+
+  let dataInicio = iniEl?.value ?? legEl?.value ?? "";
+  let dataFim = fimEl?.value ?? dataInicio;
+
+  if (dataInicio && dataFim && dataFim < dataInicio) {
+    dataFim = dataInicio;
+    if (fimEl) fimEl.value = dataFim;
+  }
+
+  if (dataInicio && dataFim && diferencaDiasIso(dataInicio, dataFim) >= MAX_DIAS_INTERVALO) {
+    dataFim = adicionarDiasIso(dataInicio, MAX_DIAS_INTERVALO - 1);
+    if (fimEl) fimEl.value = dataFim;
+  }
+
+  const hojeIso = obterHojeIso();
+  const ontemIso = adicionarDiasIso(hojeIso, -1);
+  const condicaoD1Ativa = Boolean(dataInicio === ontemIso && dataFim === hojeIso);
+
+  const dataInicioEfetiva = condicaoD1Ativa ? ontemIso : dataInicio;
+  const dataFimEfetiva = condicaoD1Ativa ? ontemIso : dataFim;
+
   return {
     regiao: document.getElementById("graf-regiao")?.value ?? "",
     estado: (document.getElementById("graf-estado")?.value ?? "").trim().toUpperCase(),
     estacao: (document.getElementById("graf-estacao")?.value ?? "").trim().toUpperCase(),
-    data: document.getElementById("graf-data")?.value ?? ""
+    dataInicio: dataInicioEfetiva,
+    dataFim: dataFimEfetiva,
+    dataInicioSelecionada: dataInicio,
+    dataFimSelecionada: dataFim,
+    condicaoD1Ativa
   };
+}
+
+function obterRotuloEstacao(filtros) {
+  if (filtros.estacao) {
+    const item = estacoesCache.find(
+      (e) => String(e.codigo_wmo ?? e.codigo ?? "").trim().toUpperCase() === filtros.estacao
+    );
+    const nome = item ? String(item.estacao ?? item.nome ?? "").trim() : "";
+    return nome ? `${filtros.estacao} - ${nome}` : filtros.estacao;
+  }
+  if (filtros.estado) return `UF ${filtros.estado}`;
+  if (filtros.regiao) return NOMES_REGIAO[filtros.regiao] || filtros.regiao;
+  return "Todas as estações";
 }
 
 function coresTema() {
@@ -130,16 +258,28 @@ function coresTema() {
   };
 }
 
+function atualizarCabecalhosGraficos(filtros) {
+  const estacaoTxt = obterRotuloEstacao(filtros);
+  const intervaloTxt = formatarIntervaloBrt(filtros.dataInicio, filtros.dataFim);
+  const texto = `Estação: ${estacaoTxt} · Período: ${intervaloTxt}`;
+
+  document.querySelectorAll(".chart-card-meta").forEach((el) => {
+    el.textContent = texto;
+  });
+}
+
 function atualizarSubtitulo(filtros, totalRegs = 0) {
   const el = document.getElementById("graf-subtitulo");
   if (!el) return;
   const partes = [];
   partes.push(filtros.regiao ? `Região: ${NOMES_REGIAO[filtros.regiao] || filtros.regiao}` : "Todas as regiões");
   if (filtros.estado) partes.push(`UF: ${filtros.estado}`);
-  if (filtros.estacao) partes.push(`Estação: ${filtros.estacao}`);
-  if (filtros.data) partes.push(`Data: ${isoParaBrt(filtros.data)}`);
+  if (filtros.estacao) partes.push(`Estação: ${obterRotuloEstacao(filtros)}`);
+  partes.push(`Período: ${formatarIntervaloBrt(filtros.dataInicio, filtros.dataFim)}`);
+  if (filtros.condicaoD1Ativa) partes.push("UTC: somente D-1");
   partes.push(`${totalRegs} ${totalRegs === 1 ? "registro" : "registros"}`);
   el.textContent = partes.join(" · ");
+  atualizarCabecalhosGraficos(filtros);
 }
 
 // =========================================================
@@ -220,18 +360,20 @@ async function carregarListaEstacoes(regiao, ufPreferida = "", estacaoPreferida 
   atualizarSelectEstados(regiao, ufPreferida);
   const ufSelecionada = document.getElementById("graf-estado")?.value || "";
   atualizarSelectEstacoes(ufSelecionada, estacaoPreferida);
+  atualizarCabecalhosGraficos(obterFiltros());
 }
 
 // =========================================================
-// AGREGAÇÃO DOS DADOS POR HORÁRIO
+// AGREGAÇÃO DOS DADOS POR HORÁRIO / INTERVALO
 // =========================================================
-function montarSeriePorHora(registros) {
+function montarSeriePorHora(registros, opcoes = {}) {
+  const multiDia = Boolean(opcoes.multiDia);
   const porHora = new Map();
 
   for (const r of registros) {
-    const hora = normalizarHora(r);
-    if (!porHora.has(hora)) {
-      porHora.set(hora, {
+    const chave = normalizarChaveTempo(r, multiDia);
+    if (!porHora.has(chave)) {
+      porHora.set(chave, {
         tempInst: [], tempMax: [], tempMin: [],
         umidInst: [], umidMax: [], umidMin: [],
         orvInst: [], orvMax: [], orvMin: [],
@@ -241,7 +383,7 @@ function montarSeriePorHora(registros) {
         radiacao: []
       });
     }
-    const b = porHora.get(hora);
+    const b = porHora.get(chave);
     const push = (arr, val) => { const n = num(val); if (n !== null) arr.push(n); };
 
     push(b.tempInst, r.temp_inst_c);
@@ -267,7 +409,15 @@ function montarSeriePorHora(registros) {
     push(b.radiacao, r.radiacao_kj_m2);
   }
 
-  const labels = Array.from(porHora.keys()).sort();
+  const labels = Array.from(porHora.keys()).sort((a, b) => {
+    if (!multiDia) return a.localeCompare(b);
+    const toKey = (s) => {
+      const m = s.match(/^(\d{2})\/(\d{2})\s+(\d{2}:\d{2})$/);
+      return m ? `${m[2]}-${m[1]} ${m[3]}` : s;
+    };
+    return toKey(a).localeCompare(toKey(b));
+  });
+
   const pick = (fn) => labels.map((h) => fn(porHora.get(h)));
 
   return {
@@ -468,6 +618,8 @@ function renderizarTodosGraficos(serie) {
     },
     options: opcoesBase("°")
   });
+
+  atualizarCabecalhosGraficos(obterFiltros());
 }
 
 // =========================================================
@@ -484,7 +636,7 @@ function exportarGraficoPng(chaveChart) {
   const tema = coresTema();
   const src = chart.canvas;
 
-  const headerH = 54;
+  const headerH = 58;
   const out = document.createElement("canvas");
   out.width = src.width;
   out.height = src.height + headerH;
@@ -493,8 +645,6 @@ function exportarGraficoPng(chaveChart) {
   ctx.fillStyle = tema.bg;
   ctx.fillRect(0, 0, out.width, out.height);
 
-  ctx.fillStyle = tema.texto;
-  ctx.font = "bold 20px Segoe UI, sans-serif";
   const titulos = {
     temp: "Temperatura (°C) — Máx, Média e Mín",
     umid: "Umidade Relativa (%) — Máx, Média e Mín",
@@ -505,22 +655,28 @@ function exportarGraficoPng(chaveChart) {
     radiacao: "Radiação Solar (kJ/m²)",
     ventoDir: "Direção do Vento (°)"
   };
-  ctx.fillText(titulos[chaveChart] || chaveChart, 18, 26);
+
+  ctx.fillStyle = tema.texto;
+  ctx.font = "bold 20px Segoe UI, sans-serif";
+  ctx.fillText(`${titulos[chaveChart] || chaveChart} — ${obterRotuloEstacao(filtros)}`, 18, 26);
 
   const info = [
     filtros.regiao ? (NOMES_REGIAO[filtros.regiao] || filtros.regiao) : "Brasil",
     filtros.estado || "Todas UFs",
-    filtros.estacao || "Todas estações",
-    isoParaBrt(filtros.data) || "Sem data"
+    `Intervalo: ${formatarIntervaloBrt(filtros.dataInicio, filtros.dataFim)}`
   ].join(" · ");
 
   ctx.fillStyle = tema.muted;
   ctx.font = "600 13px Segoe UI, sans-serif";
-  ctx.fillText(info, 18, 45);
+  ctx.fillText(info, 18, 46);
 
   ctx.drawImage(src, 0, headerH);
 
-  const nome = `grafico-${chaveChart}-${filtros.estacao || filtros.estado || filtros.regiao || "brasil"}-${filtros.data || "data"}.png`;
+  const sufixoData =
+    filtros.dataInicio === filtros.dataFim
+      ? (filtros.dataInicio || "data")
+      : `${filtros.dataInicio || "inicio"}_a_${filtros.dataFim || "fim"}`;
+  const nome = `grafico-${chaveChart}-${filtros.estacao || filtros.estado || filtros.regiao || "brasil"}-${sufixoData}.png`;
   const a = document.createElement("a");
   a.href = out.toDataURL("image/png");
   a.download = nome.toLowerCase();
@@ -597,10 +753,11 @@ async function carregarDadosGraficos() {
   const idReq = ++requisicaoAtualId;
   const filtros = obterFiltros();
   const apiUrl = resolverUrl("CLIMA_URL", "/meteo/go/");
+  const multiDia = Boolean(filtros.dataInicio && filtros.dataFim && filtros.dataInicio !== filtros.dataFim);
 
   if (!apiUrl) {
     atualizarSubtitulo(filtros, 0);
-    renderizarTodosGraficos(montarSeriePorHora([]));
+    renderizarTodosGraficos(montarSeriePorHora([], { multiDia }));
     return;
   }
 
@@ -611,8 +768,15 @@ async function carregarDadosGraficos() {
     if (regApi) url.searchParams.set("regiao", regApi);
     if (filtros.estado) url.searchParams.set("uf", filtros.estado);
     if (filtros.estacao) url.searchParams.set("codigo", filtros.estacao);
-    if (filtros.data) url.searchParams.set("data_brt", isoParaBrt(filtros.data));
-    url.searchParams.set("limite", "2000");
+
+    if (filtros.dataInicio && filtros.dataFim) {
+      url.searchParams.set("data_inicio", filtros.dataInicio);
+      url.searchParams.set("data_fim", filtros.dataFim);
+      url.searchParams.set("data_inicio_brt", isoParaBrt(filtros.dataInicio));
+      url.searchParams.set("data_fim_brt", isoParaBrt(filtros.dataFim));
+      if (!multiDia) url.searchParams.set("data_brt", isoParaBrt(filtros.dataInicio));
+    }
+    url.searchParams.set("limite", multiDia ? "10000" : "2000");
 
     const token = localStorage.getItem("auth_token");
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
@@ -622,14 +786,26 @@ async function carregarDadosGraficos() {
     const json = await res.json();
     if (idReq !== requisicaoAtualId) return;
 
-    const regs = Array.isArray(json?.registros) ? json.registros : [];
+    let regs = Array.isArray(json?.registros) ? json.registros : [];
+    if (filtros.dataInicio && filtros.dataFim) {
+      const filtrados = regs.filter((r) => {
+        const d = extrairDataIsoRegistro(r);
+        if (!d) return true;
+        if (filtros.condicaoD1Ativa) return d === filtros.dataInicio;
+        return d >= filtros.dataInicio && d <= filtros.dataFim;
+      });
+      if (filtrados.length || regs.every((r) => !extrairDataIsoRegistro(r))) {
+        regs = filtrados;
+      }
+    }
+
     atualizarSubtitulo(filtros, regs.length);
-    renderizarTodosGraficos(montarSeriePorHora(regs));
+    renderizarTodosGraficos(montarSeriePorHora(regs, { multiDia }));
   } catch (err) {
     console.warn("Erro ao carregar dados dos gráficos:", err);
     if (idReq === requisicaoAtualId) {
       atualizarSubtitulo(filtros, 0);
-      renderizarTodosGraficos(montarSeriePorHora([]));
+      renderizarTodosGraficos(montarSeriePorHora([], { multiDia }));
     }
   } finally {
     if (idReq === requisicaoAtualId) setCarregando(false);
@@ -656,18 +832,43 @@ document.getElementById("graf-regiao")?.addEventListener("change", async (e) => 
 
 document.getElementById("graf-estado")?.addEventListener("change", (e) => {
   atualizarSelectEstacoes(e.target.value);
+  atualizarCabecalhosGraficos(obterFiltros());
   carregarDadosGraficos();
 });
 
-document.getElementById("graf-estacao")?.addEventListener("change", carregarDadosGraficos);
+document.getElementById("graf-estacao")?.addEventListener("change", () => {
+  atualizarCabecalhosGraficos(obterFiltros());
+  carregarDadosGraficos();
+});
+
+document.getElementById("graf-data-inicio")?.addEventListener("change", () => {
+  sincronizarLimitesDatas("inicio");
+  atualizarCabecalhosGraficos(obterFiltros());
+  carregarDadosGraficos();
+});
+
+document.getElementById("graf-data-fim")?.addEventListener("change", () => {
+  sincronizarLimitesDatas("fim");
+  atualizarCabecalhosGraficos(obterFiltros());
+  carregarDadosGraficos();
+});
+
 document.getElementById("graf-data")?.addEventListener("change", carregarDadosGraficos);
 document.getElementById("btn-atualizar-graficos")?.addEventListener("click", carregarDadosGraficos);
 
 (async function init() {
-  const dataEl = document.getElementById("graf-data");
-  if (dataEl) dataEl.value = obterHojeIso();
+  const hoje = obterHojeIso();
+  const iniEl = document.getElementById("graf-data-inicio");
+  const fimEl = document.getElementById("graf-data-fim");
+  const legEl = document.getElementById("graf-data");
 
+  if (iniEl) iniEl.value = hoje;
+  if (fimEl) fimEl.value = hoje;
+  if (legEl) legEl.value = hoje;
+
+  sincronizarLimitesDatas("inicio");
   configurarBotoesCard();
   await carregarListaEstacoes("centro-oeste", "DF", "A001");
+  atualizarCabecalhosGraficos(obterFiltros());
   await carregarDadosGraficos();
 })();

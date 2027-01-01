@@ -15,7 +15,7 @@
     .charts-filters-bar {
       max-width: none;
       width: 100%;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       flex: 0 0 auto;
     }
 
@@ -90,6 +90,15 @@
       letter-spacing: 0.2px;
     }
 
+    .chart-card-meta {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--card-text);
+      opacity: 0.9;
+      margin-top: 2px;
+    }
+
     .chart-card-sub {
       font-size: 0.78rem;
       color: var(--card-muted);
@@ -149,6 +158,12 @@
       font-weight: 600;
     }
 
+    @media (max-width: 1080px) {
+      .charts-filters-bar {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
     @media (max-width: 960px) {
       .charts-grid {
         grid-template-columns: 1fr;
@@ -203,7 +218,7 @@
     </div>
   </div>
 
-  <!-- Barra de filtros: Região, Estado, Estação e Data -->
+  <!-- Barra de filtros: Região, Estado, Estação, Data inicial e Data final -->
   <section class="filters-bar charts-filters-bar" aria-label="Filtros dos gráficos">
     <div class="filter-group">
       <label for="graf-regiao">Região</label>
@@ -232,8 +247,13 @@
     </div>
 
     <div class="filter-group">
-      <label for="graf-data">Data</label>
-      <input type="date" id="graf-data" />
+      <label for="graf-data-inicio">Data inicial</label>
+      <input type="date" id="graf-data-inicio" />
+    </div>
+
+    <div class="filter-group">
+      <label for="graf-data-fim">Data final</label>
+      <input type="date" id="graf-data-fim" />
     </div>
   </section>
 
@@ -259,6 +279,7 @@
       <div class="chart-card-header">
         <div>
           <h2 class="chart-card-title">Temperatura (°C)</h2>
+          <span class="chart-card-meta" data-meta-for="temp">Estação: --- · Período: ---</span>
           <span class="chart-card-sub">Máxima, Média e Mínima por horário</span>
         </div>
         <div class="chart-card-actions">
@@ -280,6 +301,7 @@
       <div class="chart-card-header">
         <div>
           <h2 class="chart-card-title">Umidade Relativa (%)</h2>
+          <span class="chart-card-meta" data-meta-for="umid">Estação: --- · Período: ---</span>
           <span class="chart-card-sub">Máxima, Média e Mínima por horário</span>
         </div>
         <div class="chart-card-actions">
@@ -301,6 +323,7 @@
       <div class="chart-card-header">
         <div>
           <h2 class="chart-card-title">Ponto de Orvalho (°C)</h2>
+          <span class="chart-card-meta" data-meta-for="orvalho">Estação: --- · Período: ---</span>
           <span class="chart-card-sub">Máximo, Instantâneo/Média e Mínimo</span>
         </div>
         <div class="chart-card-actions">
@@ -322,6 +345,7 @@
       <div class="chart-card-header">
         <div>
           <h2 class="chart-card-title">Pressão Atmosférica (hPa)</h2>
+          <span class="chart-card-meta" data-meta-for="pressao">Estação: --- · Período: ---</span>
           <span class="chart-card-sub">Máxima, Instantânea/Média e Mínima</span>
         </div>
         <div class="chart-card-actions">
@@ -343,6 +367,7 @@
       <div class="chart-card-header">
         <div>
           <h2 class="chart-card-title">Precipitação / Chuva (mm)</h2>
+          <span class="chart-card-meta" data-meta-for="chuva">Estação: --- · Período: ---</span>
           <span class="chart-card-sub">Acumulado por horário</span>
         </div>
         <div class="chart-card-actions">
@@ -364,6 +389,7 @@
       <div class="chart-card-header">
         <div>
           <h2 class="chart-card-title">Vento (m/s)</h2>
+          <span class="chart-card-meta" data-meta-for="vento">Estação: --- · Período: ---</span>
           <span class="chart-card-sub">Velocidade média e rajada por horário</span>
         </div>
         <div class="chart-card-actions">
@@ -385,6 +411,7 @@
       <div class="chart-card-header">
         <div>
           <h2 class="chart-card-title">Radiação Solar (kJ/m²)</h2>
+          <span class="chart-card-meta" data-meta-for="radiacao">Estação: --- · Período: ---</span>
           <span class="chart-card-sub">Radiação média por horário</span>
         </div>
         <div class="chart-card-actions">
@@ -406,6 +433,7 @@
       <div class="chart-card-header">
         <div>
           <h2 class="chart-card-title">Direção do Vento (°)</h2>
+          <span class="chart-card-meta" data-meta-for="ventoDir">Estação: --- · Período: ---</span>
           <span class="chart-card-sub">Direção predominante em graus por horário</span>
         </div>
         <div class="chart-card-actions">
