@@ -231,7 +231,7 @@ function formatarIntervaloBrt(dataInicio, dataFim) {
 }
 
 function extrairDataIsoRegistro(r) {
-  const raw = String(r?.data_iso || r?.data || r?.data_brt || "").trim();
+  const raw = String(r?.data_iso || r?.data || r?.data_brt || r?.data_hora_brt || r?.data_utc || r?.timestamp || "").trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
   const m = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
   return m ? `${m[3]}-${m[2]}-${m[1]}` : "";
@@ -435,9 +435,14 @@ function montarSeriePorHora(registros, opcoes = {}) {
   const porHora = new Map();
 
   for (const r of registros) {
-    const chave = normalizarChaveTempo(r, multiDia);
-    if (!porHora.has(chave)) {
-      porHora.set(chave, {
+    const hora = normalizarHora(r);
+    const iso = extrairDataIsoRegistro(r);
+    const chaveLabel = normalizarChaveTempo(r, multiDia);
+    const chaveOrdenacao = multiDia && iso ? `${iso} ${hora}` : hora;
+
+    if (!porHora.has(chaveOrdenacao)) {
+      porHora.set(chaveOrdenacao, {
+        label: chaveLabel,
         tempInst: [], tempMax: [], tempMin: [],
         umidInst: [], umidMax: [], umidMin: [],
         orvInst: [], orvMax: [], orvMin: [],
@@ -447,7 +452,7 @@ function montarSeriePorHora(registros, opcoes = {}) {
         radiacao: []
       });
     }
-    const b = porHora.get(chave);
+    const b = porHora.get(chaveOrdenacao);
     const push = (arr, val) => { const n = num(val); if (n !== null) arr.push(n); };
 
     push(b.tempInst, r.temp_inst_c);
@@ -473,16 +478,9 @@ function montarSeriePorHora(registros, opcoes = {}) {
     push(b.radiacao, r.radiacao_kj_m2);
   }
 
-  const labels = Array.from(porHora.keys()).sort((a, b) => {
-    if (!multiDia) return a.localeCompare(b);
-    const toKey = (s) => {
-      const m = s.match(/^(\d{2})\/(\d{2})\s+(\d{2}:\d{2})$/);
-      return m ? `${m[2]}-${m[1]} ${m[3]}` : s;
-    };
-    return toKey(a).localeCompare(toKey(b));
-  });
-
-  const pick = (fn) => labels.map((h) => fn(porHora.get(h)));
+  const chavesOrdenadas = Array.from(porHora.keys()).sort((a, b) => a.localeCompare(b));
+  const labels = chavesOrdenadas.map((k) => porHora.get(k).label);
+  const pick = (fn) => chavesOrdenadas.map((k) => fn(porHora.get(k)));
 
   return {
     labels,
