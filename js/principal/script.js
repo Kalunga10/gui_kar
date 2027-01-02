@@ -18,6 +18,7 @@ const CATALOGO_LOCAL = {
         umidMax: 88,
         umidMin: 55,
         chuvaMm: 0.0,
+        chuvaHoraMm: 0.0,
         windSpeed: "14 km/h",
         windDir: "DE SO",
         windDeg: 225,
@@ -69,6 +70,7 @@ const CATALOGO_LOCAL = {
         umidMax: 94,
         umidMin: 71,
         chuvaMm: 2.4,
+        chuvaHoraMm: 2.4,
         windSpeed: "19 km/h",
         windDir: "DE SE",
         windDeg: 135,
@@ -122,6 +124,7 @@ const CATALOGO_LOCAL = {
         umidMax: 79,
         umidMin: 44,
         chuvaMm: 0.0,
+        chuvaHoraMm: 0.0,
         windSpeed: "15 km/h",
         windDir: "DE NO",
         windDeg: 315,
@@ -239,6 +242,7 @@ let registrosModalDia = [];
 let ultimaChaveCarregada = "";
 let estacoesRegiaoCache = [];
 let metaModalAtual = { cidade: "---", data: "---" };
+let ultimoEstadoRenderizado = null;
 
 function setCarregando(ativo, texto = "Consultando estação") {
   const overlay = document.getElementById("loading-overlay");
@@ -319,6 +323,31 @@ function media(valores) {
   return validos.reduce((acc, v) => acc + v, 0) / validos.length;
 }
 
+function mediaDirecaoVentoGraus(registros, ponderarPorVelocidade = true) {
+  let sumSin = 0;
+  let sumCos = 0;
+  let count = 0;
+
+  for (const r of registros || []) {
+    const deg = num(r.vento_dir_graus);
+    if (deg === null) continue;
+
+    const vel = ponderarPorVelocidade ? num(r.vento_vel_ms) : null;
+    const peso = vel !== null && vel > 0 ? vel : 1;
+    const rad = (deg * Math.PI) / 180;
+
+    sumSin += Math.sin(rad) * peso;
+    sumCos += Math.cos(rad) * peso;
+    count++;
+  }
+
+  if (!count) return null;
+  if (Math.hypot(sumSin, sumCos) < 1e-6) return null;
+
+  const angDeg = (Math.atan2(sumSin, sumCos) * 180) / Math.PI;
+  return ((angDeg % 360) + 360) % 360;
+}
+
 function fmt(valor, casas = 1, sufixo = "") {
   if (valor === null || valor === undefined || Number.isNaN(valor)) return "---";
   return `${Number(valor).toFixed(casas).replace(".", ",")}${sufixo}`;
@@ -347,12 +376,84 @@ function diaSemanaPt(dataBrt) {
   return nomes[data.getDay()] || "---";
 }
 
+function extrairHoraNumero(reg) {
+  const raw = String(reg?.hora_brt || reg?.hora_utc || "").trim();
+  const m = raw.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return Number(m[1]) + Number(m[2]) / 60;
+}
+
+function ehHoraDiurna(horaNum) {
+  if (horaNum === null) return null;
+  return horaNum >= 6 && horaNum < 18;
+}
+
+function classificarCeuPorDados({
+  chuva = 0,
+  rajada = 0,
+  temp = null,
+  radiacao = null,
+  radiacaoPicoDia = null,
+  umidade = null,
+  horaNum = null
+}) {
+  const chuvaNum = chuva ?? 0;
+  const rajNum = rajada ?? 0;
+  const radNum = radiacao !== null && radiacao >= 0 ? radiacao : null;
+  const picoNum = radiacaoPicoDia !== null && radiacaoPicoDia > 0 ? radiacaoPicoDia : null;
+  const urNum = umidade !== null && umidade >= 0 ? umidade : null;
+
+  if (chuvaNum >= 5 && rajNum >= 12) {
+    return { icon: "storm", condition: "Tempestade / Chuva forte" };
+  }
+  if (chuvaNum >= 2) {
+    return { icon: "heavy-rain", condition: "Chuva moderada a forte" };
+  }
+  if (chuvaNum > 0) {
+    if (radNum !== null && radNum >= 900) {
+      return { icon: "partly-rain", condition: "Pancadas isoladas com sol" };
+    }
+    return { icon: "rain", condition: "Chuva leve" };
+  }
+
+  const diurno = horaNum !== null ? ehHoraDiurna(horaNum) : (radNum !== null ? radNum > 150 : null);
+
+  if (diurno !== false && radNum !== null) {
+    const razaoPico = picoNum ? radNum / picoNum : null;
+
+    if (razaoPico !== null) {
+      if (razaoPico >= 0.78 && (urNum === null || urNum <= 72)) {
+        return { icon: "sunny", condition: "Ensolarado / Céu limpo" };
+      }
+      if (razaoPico >= 0.42 && (urNum === null || urNum <= 86)) {
+        return { icon: "partly-cloudy", condition: "Sol entre nuvens" };
+      }
+      if (urNum !== null && urNum >= 90 && razaoPico < 0.35) {
+        return { icon: "cloudy", condition: "Encoberto" };
+      }
+      return { icon: "cloudy", condition: "Nublado" };
+    }
+
+    if (radNum >= 1800 && (urNum === null || urNum <= 70)) {
+      return { icon: "sunny", condition: "Ensolarado / Céu limpo" };
+    }
+    if (radNum >= 600 && (urNum === null || urNum <= 86)) {
+      return { icon: "partly-cloudy", condition: "Sol entre nuvens" };
+    }
+    return { icon: "cloudy", condition: "Nublado" };
+  }
+
+  if (urNum !== null && urNum >= 90) {
+    return { icon: "cloudy", condition: "Nublado / Alta umidade" };
+  }
+  if (urNum !== null && urNum <= 65 && (temp === null || temp >= 18)) {
+    return { icon: "sunny", condition: "Céu limpo" };
+  }
+  return { icon: "partly-cloudy", condition: "Parcialmente nublado" };
+}
+
 function escolherIcone(chuva, rajada, temp) {
-  if (chuva >= 5 && rajada >= 12) return "storm";
-  if (chuva >= 2) return "heavy-rain";
-  if (chuva > 0) return "rain";
-  if (temp >= 30) return "sunny";
-  return "partly-cloudy";
+  return classificarCeuPorDados({ chuva, rajada, temp }).icon;
 }
 
 function condicaoPt(chuva) {
@@ -374,6 +475,136 @@ function obterHojeBrt() {
   return isoParaDataBrt(obterHojeIso());
 }
 
+function ehPeriodoNoturno(data = new Date()) {
+  const hora = data.getHours();
+  return hora >= 18 || hora < 6;
+}
+
+function calcularFaseLua(data = new Date()) {
+  const cicloSinodico = 29.530588853;
+  const luaNovaRefUtc = Date.UTC(2000, 0, 6, 18, 14, 0);
+  const diasDesdeRef = (data.getTime() - luaNovaRefUtc) / 86400000;
+  const fase = ((diasDesdeRef % cicloSinodico) + cicloSinodico) % cicloSinodico / cicloSinodico;
+
+  if (fase < 0.03 || fase >= 0.97) return { codigo: "nova", nome: "Lua Nova", fase };
+  if (fase < 0.22) return { codigo: "crescente_concava", nome: "Lua Crescente", fase };
+  if (fase < 0.28) return { codigo: "quarto_crescente", nome: "Quarto Crescente", fase };
+  if (fase < 0.47) return { codigo: "crescente_gibosa", nome: "Crescente Gibosa", fase };
+  if (fase < 0.53) return { codigo: "cheia", nome: "Lua Cheia", fase };
+  if (fase < 0.72) return { codigo: "minguante_gibosa", nome: "Minguante Gibosa", fase };
+  if (fase < 0.78) return { codigo: "quarto_minguante", nome: "Quarto Minguante", fase };
+  return { codigo: "minguante_concava", nome: "Lua Minguante", fase };
+}
+
+function montarSvgLuaFase(codigoFase, uid = "lua-fase") {
+  const sombraCfg = {
+    nova: { cx: 32, r: 15.5 },
+    crescente_concava: { cx: 23, r: 15 },
+    quarto_crescente: { cx: 18, r: 15 },
+    crescente_gibosa: { cx: 11, r: 14.5 },
+    cheia: { cx: 90, r: 0 },
+    minguante_gibosa: { cx: 53, r: 14.5 },
+    quarto_minguante: { cx: 46, r: 15 },
+    minguante_concava: { cx: 41, r: 15 }
+  }[codigoFase] || { cx: 90, r: 0 };
+
+  const maskId = `mask-${uid}`;
+  const sombraEl = sombraCfg.r > 0
+    ? `<circle cx="${sombraCfg.cx}" cy="32" r="${sombraCfg.r}" fill="black" />`
+    : "";
+
+  const aroLuaNova = codigoFase === "nova"
+    ? `<circle cx="32" cy="32" r="14.5" fill="none" stroke="currentColor" stroke-width="2" opacity="0.7" />`
+    : "";
+
+  return `
+    <defs>
+      <mask id="${maskId}">
+        <rect width="64" height="64" fill="white" />
+        ${sombraEl}
+      </mask>
+    </defs>
+    <circle cx="32" cy="32" r="15" fill="currentColor" mask="url(#${maskId})" />
+    ${aroLuaNova}
+  `;
+}
+
+function montarIconeNoturno(iconKey, data = new Date()) {
+  const lua = calcularFaseLua(data);
+  const uid = `moon-${lua.codigo}-${iconKey}-${Math.floor(data.getTime() / 60000)}`;
+  const faseSvg = montarSvgLuaFase(lua.codigo, uid);
+
+  if (iconKey === "sunny") {
+    return {
+      faseLua: lua,
+      condicaoNoite: `Céu limpo · ${lua.nome}`,
+      svg: `<svg viewBox="0 0 64 64" aria-label="${lua.nome}">${faseSvg}</svg>`
+    };
+  }
+
+  if (iconKey === "partly-cloudy" || iconKey === "partly-rain") {
+    const chuvaSvg = iconKey === "partly-rain"
+      ? `<circle cx="28" cy="55" r="2.2" fill="currentColor"/><circle cx="37" cy="55" r="2.2" fill="currentColor"/><circle cx="46" cy="55" r="2.2" fill="currentColor"/>`
+      : "";
+    return {
+      faseLua: lua,
+      condicaoNoite: `Parcialmente nublado · ${lua.nome}`,
+      svg: `
+        <svg viewBox="0 0 64 64" aria-label="${lua.nome}">
+          <g transform="translate(8,-10) scale(0.72)">${faseSvg}</g>
+          <path d="M16 48h34c6 0 10-4 10-9.5 0-5-3.8-9-8.8-9.8-2-6.2-7.5-10.7-14.7-10.7-7.2 0-13.2 5.2-14.4 12.1-5.2.8-9.1 5-9.1 10 0 4.5 3 8 7 8z" fill="currentColor" opacity="0.94"/>
+          ${chuvaSvg}
+        </svg>`
+    };
+  }
+
+  const chuvaSvg = iconKey === "rain"
+    ? `<circle cx="24" cy="55" r="2.2" fill="currentColor"/><circle cx="32" cy="55" r="2.2" fill="currentColor"/><circle cx="40" cy="55" r="2.2" fill="currentColor"/>`
+    : iconKey === "heavy-rain"
+      ? `<path d="M22 52l-3 9M30 52l-3 9M38 52l-3 9M46 52l-3 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`
+      : iconKey === "storm"
+        ? `<polygon points="35,46 27,56 33,56 30,63 42,52 35,52" fill="currentColor"/>`
+        : "";
+
+  return {
+    faseLua: lua,
+    condicaoNoite: `${condicaoPt(iconKey === "heavy-rain" ? 3 : iconKey === "rain" ? 1 : 0)} · ${lua.nome}`,
+    svg: `
+      <svg viewBox="0 0 64 64" aria-label="${lua.nome}">
+        <g transform="translate(18,-14) scale(0.58)" opacity="0.88">${faseSvg}</g>
+        <path d="M15 47h34c6 0 10-4 10-9.5 0-5-3.8-9-8.8-9.8-2-6.2-7.5-10.7-14.7-10.7-7.2 0-13.2 5.2-14.4 12.1-5.2.8-9.1 5-9.1 10 0 4.5 3 8 7 8z" fill="currentColor"/>
+        ${chuvaSvg}
+      </svg>`
+  };
+}
+
+function aplicarIconeClimaNoHero(dados, agora = new Date()) {
+  const heroIcon = document.getElementById("hero-icon");
+  const condEl = document.getElementById("condition");
+  if (!heroIcon || !dados) return;
+
+  const ehHoje = dados.date === obterHojeBrt();
+  const noite = ehHoje && ehPeriodoNoturno(agora);
+
+  if (noite) {
+    const baseNoturna = dados.iconNoturno || dados.icon || "cloudy";
+    const noturno = montarIconeNoturno(baseNoturna, agora);
+    heroIcon.innerHTML = noturno.svg;
+    heroIcon.title = `${noturno.faseLua.nome} (${Math.round(noturno.faseLua.fase * 100)}% do ciclo)`;
+    if (condEl) {
+      condEl.textContent = baseNoturna === "sunny"
+        ? noturno.condicaoNoite
+        : `${dados.condition || "Nublado"} · ${noturno.faseLua.nome}`;
+    }
+  } else {
+    heroIcon.innerHTML = ICONS[dados.icon] || ICONS["cloudy"];
+    heroIcon.title = dados.condition || "";
+    if (condEl) {
+      condEl.textContent = dados.condition || "---";
+    }
+  }
+}
+
 function atualizarDataHojeFixa() {
   const hojeBrt = obterHojeBrt();
   const dayEl = document.getElementById("day-name");
@@ -384,13 +615,17 @@ function atualizarDataHojeFixa() {
 
 function atualizarRelogioAgora() {
   const el = document.getElementById("time-text");
-  if (!el) return;
   const agora = new Date();
-  el.textContent = agora.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
-  });
+  if (el) {
+    el.textContent = agora.toLocaleTimeString("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    });
+  }
+  if (ultimoEstadoRenderizado) {
+    aplicarIconeClimaNoHero(ultimoEstadoRenderizado, agora);
+  }
 }
 
 function obterFiltrosSelecionados() {
@@ -522,12 +757,14 @@ function criarEstadoSemRegistos(filtros, mensagem = "") {
     tempMedia: null,
     condition: mensagem || `Sem registos na API para ${filtros.estacao || "seleção"}`,
     icon: "cloudy",
+    iconNoturno: "cloudy",
     tempMin: null,
     tempMax: null,
     umidInst: null,
     umidMax: null,
     umidMin: null,
     chuvaMm: null,
+    chuvaHoraMm: null,
     windSpeed: "---",
     windDir: "---",
     windDeg: 0,
@@ -567,6 +804,8 @@ function buscarDadoLocal(filtros) {
 
   return {
     ...base,
+    iconNoturno: base.icon === "sunny" ? "sunny" : "partly-cloudy",
+    chuvaHoraMm: num(rawAjustado.chuva_mm) ?? base.chuvaHoraMm ?? base.chuvaMm ?? 0,
     city: filtros.estacaoLabel || filtros.estacao || base.city,
     date: dataBrt,
     dayName: diaSemanaPt(dataBrt),
@@ -587,23 +826,77 @@ function mapearRegistrosBase(json, filtros) {
   const dataBrt = atual.data_brt || isoParaDataBrt(filtros.data) || "---";
   const registrosDoDia = registros.filter((r) => (r.data_brt || dataBrt) === dataBrt);
 
+  const ordenadosHora = [...registrosDoDia].sort((a, b) =>
+    String(a.hora_brt || a.hora_utc || "").localeCompare(String(b.hora_brt || b.hora_utc || ""))
+  );
+  const ultimoComChuva = [...ordenadosHora].reverse().find((r) => num(r.chuva_mm) !== null) || atual;
+  const chuvaHora = num(ultimoComChuva.chuva_mm) ?? num(atual.chuva_mm) ?? 0;
+
+  const ultimoComUmidInst = [...ordenadosHora]
+    .reverse()
+    .find((r) => num(r.umid_inst_pct) !== null);
+
   const temps = registrosDoDia.map((r) => num(r.temp_inst_c));
   const tempMins = registrosDoDia.map((r) => num(r.temp_min_c)).filter((v) => v !== null);
   const tempMaxs = registrosDoDia.map((r) => num(r.temp_max_c)).filter((v) => v !== null);
+  const umidsInstDia = registrosDoDia.map((r) => num(r.umid_inst_pct)).filter((v) => v !== null);
   const umidMins = registrosDoDia.map((r) => num(r.umid_min_pct)).filter((v) => v !== null);
   const umidMaxs = registrosDoDia.map((r) => num(r.umid_max_pct)).filter((v) => v !== null);
   const chuvas = registrosDoDia.map((r) => num(r.chuva_mm)).filter((v) => v !== null);
+  const rajadas = registrosDoDia.map((r) => num(r.vento_raj_ms)).filter((v) => v !== null);
+  const radiacoesDia = registrosDoDia
+    .map((r) => num(r.radiacao_kj_m2))
+    .filter((v) => v !== null && v > 0);
+  const radiacaoPicoDia = radiacoesDia.length ? Math.max(...radiacoesDia) : null;
 
   const tempMediaDia = media(temps) ?? num(atual.temp_inst_c);
   const tempMin = tempMins.length ? Math.min(...tempMins) : num(atual.temp_min_c);
   const tempMax = tempMaxs.length ? Math.max(...tempMaxs) : num(atual.temp_max_c);
-  const umidInst = num(atual.umid_inst_pct);
+  const umidInst =
+    num(atual.umid_inst_pct) ??
+    num(ultimoComUmidInst?.umid_inst_pct) ??
+    media(umidsInstDia);
   const umidMin = umidMins.length ? Math.min(...umidMins) : num(atual.umid_min_pct);
   const umidMax = umidMaxs.length ? Math.max(...umidMaxs) : num(atual.umid_max_pct);
-  const chuvaDia = chuvas.length ? chuvas.reduce((a, b) => a + b, 0) : num(atual.chuva_mm);
+  const chuvaDia = chuvas.length
+    ? chuvas.reduce((a, b) => a + b, 0)
+    : (num(atual.chuva_mm) ?? 0);
+  const chuvaMaxHora = chuvas.length ? Math.max(...chuvas) : chuvaHora;
+  const rajadaMaxHora = rajadas.length ? Math.max(...rajadas) : (num(atual.vento_raj_ms) ?? 0);
 
-  const velMs = num(atual.vento_vel_ms);
-  const dirDeg = num(atual.vento_dir_graus);
+  const velMediaDia = media(registrosDoDia.map((r) => num(r.vento_vel_ms))) ?? num(atual.vento_vel_ms);
+  const dirMediaDia = mediaDirecaoVentoGraus(registrosDoDia, true) ?? num(atual.vento_dir_graus);
+
+  const ultimoDiurnoComRad = [...registrosDoDia]
+    .filter((r) => {
+      const h = extrairHoraNumero(r);
+      const rad = num(r.radiacao_kj_m2);
+      return (h === null || ehHoraDiurna(h)) && rad !== null && rad > 50;
+    })
+    .pop();
+
+  const refClass = ultimoDiurnoComRad || atual;
+  const chuvaParaIcone = Math.max(chuvaMaxHora, chuvaHora);
+
+  const classDia = classificarCeuPorDados({
+    chuva: chuvaParaIcone,
+    rajada: rajadaMaxHora,
+    temp: num(refClass.temp_inst_c) ?? tempMediaDia,
+    radiacao: num(refClass.radiacao_kj_m2),
+    radiacaoPicoDia,
+    umidade: num(refClass.umid_inst_pct) ?? umidInst,
+    horaNum: extrairHoraNumero(refClass)
+  });
+
+  const classNoturna = classificarCeuPorDados({
+    chuva: chuvaParaIcone,
+    rajada: rajadaMaxHora,
+    temp: num(atual.temp_inst_c) ?? tempMediaDia,
+    radiacao: ultimoDiurnoComRad ? num(ultimoDiurnoComRad.radiacao_kj_m2) : null,
+    radiacaoPicoDia,
+    umidade: umidInst,
+    horaNum: 12
+  });
 
   const porData = new Map();
   for (const r of registros) {
@@ -617,13 +910,31 @@ function mapearRegistrosBase(json, filtros) {
     .map(([dt, itens]) => {
       const tMed = media(itens.map((x) => num(x.temp_inst_c)));
       const uMed = media(itens.map((x) => num(x.umid_inst_pct)));
-      const cMed = media(itens.map((x) => num(x.chuva_mm)));
+      const cVals = itens.map((x) => num(x.chuva_mm)).filter((v) => v !== null);
+      const cSoma = cVals.length ? cVals.reduce((a, b) => a + b, 0) : null;
+      const cMed = cVals.length ? cSoma / cVals.length : null;
+      const cMax = cVals.length ? Math.max(...cVals) : 0;
+      const rVals = itens.map((x) => num(x.vento_raj_ms)).filter((v) => v !== null);
+      const rMax = rVals.length ? Math.max(...rVals) : 0;
+      const rads = itens.map((x) => num(x.radiacao_kj_m2)).filter((v) => v !== null && v > 0);
+      const radMed = media(rads);
+      const radMax = rads.length ? Math.max(...rads) : null;
+      const infoDia = classificarCeuPorDados({
+        chuva: Math.max(cMax, cMed ?? 0),
+        rajada: rMax,
+        temp: tMed,
+        radiacao: radMed,
+        radiacaoPicoDia: radMax,
+        umidade: uMed,
+        horaNum: radMed !== null ? 12 : null
+      });
       return {
         day: `${diaSemanaPt(dt).split("-")[0]} (${dt.slice(0, 5)})`,
-        icon: escolherIcone(cMed ?? 0, 0, tMed ?? 25),
+        icon: infoDia.icon,
         tempMedia: tMed,
         urMedia: uMed,
-        chuvaMedia: cMed
+        chuvaMedia: cMed,
+        chuvaAcumulada: cSoma
       };
     });
 
@@ -635,17 +946,19 @@ function mapearRegistrosBase(json, filtros) {
       ? `${atual.codigo} - ${atual.estacao}`
       : (atual.codigo || filtros.estacaoLabel || filtros.estacao || "---"),
     tempMedia: tempMediaDia,
-    condition: condicaoPt(chuvaDia ?? 0),
-    icon: escolherIcone(num(atual.chuva_mm) ?? 0, num(atual.vento_raj_ms) ?? 0, tempMediaDia ?? 25),
+    condition: classDia.condition,
+    icon: classDia.icon,
+    iconNoturno: classNoturna.icon,
     tempMin,
     tempMax,
     umidInst,
     umidMax,
     umidMin,
     chuvaMm: chuvaDia,
-    windSpeed: velMs !== null ? `${Math.round(velMs * 3.6)} km/h` : "---",
-    windDir: grausParaDirecaoPt(dirDeg),
-    windDeg: dirDeg ?? 0,
+    chuvaHoraMm: chuvaHora,
+    windSpeed: velMediaDia !== null ? `${Math.round(velMediaDia * 3.6)} km/h` : "---",
+    windDir: grausParaDirecaoPt(dirMediaDia),
+    windDeg: dirMediaDia ?? 0,
     raw: atual,
     registrosDia: registrosDoDia,
     forecast
@@ -711,6 +1024,8 @@ async function buscarRegistrosComFallbackData(baseUrl, filtros, headers) {
 }
 
 function renderizar(dados) {
+  ultimoEstadoRenderizado = dados;
+
   registrosModalDia = Array.isArray(dados.registrosDia) && dados.registrosDia.length
     ? dados.registrosDia
     : (dados.raw ? [dados.raw] : []);
@@ -747,18 +1062,35 @@ function renderizar(dados) {
     }
   }
 
-  document.getElementById("hero-icon").innerHTML = ICONS[dados.icon] || ICONS["cloudy"];
+  aplicarIconeClimaNoHero(dados, new Date());
 
   document.getElementById("temp-min").textContent = fmt(dados.tempMin, 1, "°C");
   document.getElementById("temp-max").textContent = fmt(dados.tempMax, 1, "°C");
-  document.getElementById("umid-inst").textContent = fmt(dados.umidInst, 0, "%");
+
+  const umidInstEl = document.getElementById("umid-inst");
+  if (umidInstEl) {
+    umidInstEl.textContent = fmt(dados.umidInst, 0, "%");
+  }
   document.getElementById("umid-max").textContent = fmt(dados.umidMax, 0, "%");
   document.getElementById("umid-min").textContent = fmt(dados.umidMin, 0, "%");
+
+  const chuvaHoraEl = document.getElementById("chuva-hora-mm");
+  if (chuvaHoraEl) {
+    chuvaHoraEl.textContent = fmt(dados.chuvaHoraMm, 1, " mm");
+  }
   document.getElementById("chuva-mm").textContent = fmt(dados.chuvaMm, 1, " mm");
 
   document.getElementById("wind-speed").textContent = dados.windSpeed || "---";
   document.getElementById("wind-dir").textContent = dados.windDir || "---";
-  document.getElementById("wind-needle").style.transform = `rotate(${dados.windDeg ?? 0}deg)`;
+  const needle = document.getElementById("wind-needle");
+  if (needle) {
+    const deg = dados.windDeg ?? 0;
+    needle.style.transformBox = "fill-box";
+    needle.style.transformOrigin = "50% 50%";
+    needle.style.transition = "transform 0.6s ease-out";
+    needle.style.transform = `rotate(${deg}deg)`;
+    needle.title = `${Math.round(deg)}°`;
+  }
 
   const btnModal = document.getElementById("btn-abrir-modal");
   if (btnModal) btnModal.disabled = registrosModalDia.length === 0;
