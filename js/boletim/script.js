@@ -19,9 +19,14 @@ const ESTACAO_BRASILIA = {
   regiao: "CO"
 };
 
+const BG_CARD_MOBILE_SRC = "img/fundo-boletim-mobile.jpeg";
+
 let estacoesCache = [];
 let ultimoBoletimDados = null;
 let ultimasPublicacoes = [];
+let bgCardMobileCache = null;
+let gerandoBoletim = false;
+let gerandoImagem = false;
 
 // =========================================================
 // HELPERS
@@ -214,6 +219,56 @@ function limparPublicacoesAnteriores() {
   ultimasPublicacoes = [];
 }
 
+function obterAssinaturaSelecao() {
+  const dataBrt = isoParaBrt(document.getElementById("bol-data")?.value || "");
+  const codigos = Array.from(document.querySelectorAll(".chk-estacao:checked"))
+    .map((chk) => chk.value)
+    .sort();
+  return `${dataBrt}|${codigos.join(",")}`;
+}
+
+function invalidarCacheBoletim() {
+  ultimoBoletimDados = null;
+  limparPublicacoesAnteriores();
+  renderizarGradePublicacoes();
+}
+
+function carregarImagemFundoCard() {
+  if (bgCardMobileCache) return Promise.resolve(bgCardMobileCache);
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      bgCardMobileCache = img;
+      resolve(img);
+    };
+    img.onerror = () => {
+      console.warn(`Imagem de fundo não encontrada em ${BG_CARD_MOBILE_SRC}, usando gradiente.`);
+      resolve(null);
+    };
+    img.src = BG_CARD_MOBILE_SRC;
+  });
+}
+
+function desenharImagemCover(ctx, img, width, height) {
+  const imgRatio = img.width / img.height;
+  const canvasRatio = width / height;
+  let drawW = width;
+  let drawH = height;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  if (imgRatio > canvasRatio) {
+    drawW = height * imgRatio;
+    offsetX = -(drawW - width) / 2;
+  } else {
+    drawH = width / imgRatio;
+    offsetY = -(drawH - height) / 2;
+  }
+
+  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+}
+
 // =========================================================
 // FILTROS E LISTA DE ESTAÇÕES
 // =========================================================
@@ -404,14 +459,14 @@ function extrairResumoEstacao(cod, nome, uf, registros, dataBrt) {
 }
 
 async function gerarBoletim() {
+  if (gerandoBoletim) return;
   const selecionadas = Array.from(document.querySelectorAll(".chk-estacao:checked"));
   const dataIso = document.getElementById("bol-data")?.value || "";
   const dataBrt = isoParaBrt(dataIso);
   const statusEl = document.getElementById("bol-status");
   const textarea = document.getElementById("bol-texto");
 
-  limparPublicacoesAnteriores();
-  renderizarGradePublicacoes();
+  invalidarCacheBoletim();
 
   if (!selecionadas.length) {
     if (statusEl) statusEl.textContent = "Marque pelo menos 1 estação.";
@@ -424,6 +479,7 @@ async function gerarBoletim() {
     return;
   }
 
+  gerandoBoletim = true;
   setCarregando(true);
   if (statusEl) statusEl.textContent = "";
 
@@ -460,7 +516,8 @@ async function gerarBoletim() {
       `_Fonte: INMET / Estação KA_`
     ].join("\n");
 
-    ultimoBoletimDados = { dataBrt, resumos };
+    const assinatura = `${dataBrt}|${selecionadas.map((c) => c.value).sort().join(",")}`;
+    ultimoBoletimDados = { dataBrt, resumos, assinatura };
 
     if (textarea) {
       textarea.value = `${cabecalho}\n\n${resumos.map((r) => r.texto).join("\n\n")}\n\n${rodape}`;
@@ -470,6 +527,7 @@ async function gerarBoletim() {
     console.warn("Erro ao gerar boletim:", err);
     if (statusEl) statusEl.textContent = "Erro ao consultar a API.";
   } finally {
+    gerandoBoletim = false;
     setCarregando(false);
   }
 }
@@ -590,7 +648,7 @@ function desenharBussolaVento(ctx, graus, cx, cy, raio = 46, claro = false) {
   ctx.restore();
 }
 
-function desenharPublicacaoEstacao(dataBrt, e) {
+async function desenharPublicacaoEstacao(dataBrt, e) {
   const width = 1080;
   const height = 1440;
   const canvas = document.createElement("canvas");
@@ -599,11 +657,21 @@ function desenharPublicacaoEstacao(dataBrt, e) {
   const ctx = canvas.getContext("2d");
 
   const claro = document.body.classList.contains("theme-light");
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-  bgGrad.addColorStop(0, claro ? "#e9f3f8" : "#182838");
-  bgGrad.addColorStop(1, claro ? "#cde3ee" : "#293d50");
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, width, height);
+  const bgImg = await carregarImagemFundoCard();
+
+  if (bgImg) {
+    desenharImagemCover(ctx, bgImg, width, height);
+    ctx.fillStyle = claro
+      ? "rgba(233, 243, 248, 0.42)"
+      : "rgba(15, 23, 42, 0.45)";
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+    bgGrad.addColorStop(0, claro ? "#e9f3f8" : "#182838");
+    bgGrad.addColorStop(1, claro ? "#cde3ee" : "#293d50");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+  }
 
   ctx.textAlign = "center";
   ctx.fillStyle = claro ? "#067896" : "#38bdf8";
@@ -750,6 +818,47 @@ function baixarPublicacao(idx) {
   a.click();
 }
 
+async function baixarTodasEmZip() {
+  const statusEl = document.getElementById("bol-status");
+  if (!ultimasPublicacoes.length) return;
+
+  if (typeof window.JSZip === "undefined") {
+    ultimasPublicacoes.forEach((_, idx) => baixarPublicacao(idx));
+    if (statusEl) statusEl.textContent = "JSZip indisponível; PNGs baixados individualmente.";
+    return;
+  }
+
+  setCarregando(true, "Compactando ZIP");
+  try {
+    const zip = new window.JSZip();
+    const pasta = zip.folder("boletins");
+
+    for (const pub of ultimasPublicacoes) {
+      if (!pub?.blob) continue;
+      pasta.file(nomeArquivoPublicacao(pub), pub.blob);
+    }
+
+    const zipBlob = await zip.generateAsync({ type: "blob" });
+    const dataSlug = (ultimasPublicacoes[0]?.dataBrt || obterHojeIso()).replace(/\//g, "-");
+    const url = URL.createObjectURL(zipBlob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `boletins-estacao-ka-${dataSlug}.zip`;
+    a.click();
+
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    if (statusEl) {
+      statusEl.textContent = `ZIP gerado com ${ultimasPublicacoes.length} imagem(ns).`;
+    }
+  } catch (err) {
+    console.error("Falha ao gerar ZIP:", err);
+    if (statusEl) statusEl.textContent = "Erro ao gerar o arquivo ZIP.";
+  } finally {
+    setCarregando(false);
+  }
+}
+
 async function compartilharPublicacao(idx) {
   const p = ultimasPublicacoes[idx];
   if (!p?.blob) return;
@@ -809,12 +918,19 @@ function renderizarGradePublicacoes() {
 }
 
 async function gerarImagemBoletim() {
+  if (gerandoImagem) return;
   const statusEl = document.getElementById("bol-status");
-  if (!ultimoBoletimDados?.resumos?.length) {
+  const assinaturaAtual = obterAssinaturaSelecao();
+
+  if (
+    !ultimoBoletimDados?.resumos?.length ||
+    ultimoBoletimDados.assinatura !== assinaturaAtual
+  ) {
     await gerarBoletim();
   }
   if (!ultimoBoletimDados?.resumos?.length) return;
 
+  gerandoImagem = true;
   setCarregando(true, "Gerando cards por estação");
   try {
     limparPublicacoesAnteriores();
@@ -838,7 +954,11 @@ async function gerarImagemBoletim() {
     if (statusEl) {
       statusEl.textContent = `${ultimasPublicacoes.length} publicação(ões) gerada(s).`;
     }
+  } catch (err) {
+    console.error("Erro ao gerar imagens:", err);
+    if (statusEl) statusEl.textContent = "Erro ao gerar imagem (vê a consola).";
   } finally {
+    gerandoImagem = false;
     setCarregando(false);
   }
 }
@@ -885,27 +1005,35 @@ document.getElementById("theme-toggle")?.addEventListener("click", () => {
 });
 
 document.getElementById("bol-regiao")?.addEventListener("change", (e) => {
+  invalidarCacheBoletim();
   carregarEstacoes(e.target.value);
 });
 
 document.getElementById("bol-estado")?.addEventListener("change", (e) => {
+  invalidarCacheBoletim();
   renderizarListaEstacoes(e.target.value);
+});
+
+document.getElementById("bol-data")?.addEventListener("change", invalidarCacheBoletim);
+
+document.getElementById("estacoes-list")?.addEventListener("change", (e) => {
+  if (e.target.classList.contains("chk-estacao")) invalidarCacheBoletim();
 });
 
 document.getElementById("btn-marcar-todas")?.addEventListener("click", () => {
   document.querySelectorAll(".chk-estacao").forEach((c) => (c.checked = true));
+  invalidarCacheBoletim();
 });
 
 document.getElementById("btn-limpar-todas")?.addEventListener("click", () => {
   document.querySelectorAll(".chk-estacao").forEach((c) => (c.checked = false));
+  invalidarCacheBoletim();
 });
 
 document.getElementById("btn-gerar-boletim")?.addEventListener("click", gerarBoletim);
 document.getElementById("btn-gerar-imagem")?.addEventListener("click", gerarImagemBoletim);
 document.getElementById("btn-compartilhar")?.addEventListener("click", compartilharBoletim);
-document.getElementById("btn-baixar-todas")?.addEventListener("click", () => {
-  ultimasPublicacoes.forEach((_, idx) => baixarPublicacao(idx));
-});
+document.getElementById("btn-baixar-todas")?.addEventListener("click", baixarTodasEmZip);
 
 document.getElementById("btn-copiar")?.addEventListener("click", async () => {
   const texto = document.getElementById("bol-texto")?.value || "";
